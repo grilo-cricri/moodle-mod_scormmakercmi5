@@ -30,7 +30,8 @@ use mod_scormmakercmi5_test_package_builder as builder;
  *
  * Statements go through the real ingestion (store_batch, via the LRS router). Learner A (version '1'): lessons l1
  * (30 s + 10 s) and l2 (20 s), progress 30 then 60, question q1 wrong then right (response "b"), q2 right, then the
- * session is terminated with the AU not completed; plus one lesson l9 of version '2'. Learner B (version '1'): l1
+ * session is terminated with the AU not completed; plus one lesson l9 of version '2' (a later package of the
+ * activity; the registration stays on the package of version '1'). Learner B (version '1'): l1
  * (50 s), q1 right then wrong, progress 50, session still open.
  *
  * @package    mod_scormmakercmi5
@@ -73,6 +74,9 @@ final class rich_report_test extends \advanced_testcase {
         ]));
         $this->preventResetByRollback();
         set_config('requireprefsread', 0, 'mod_scormmakercmi5');
+        // The signed manifest of the package has version '1'; version '2' is a later package of the activity.
+        $DB->set_field('scormmakercmi5_pkg', 'smversion', '1', ['id' => $this->instance->currentpkgid]);
+        $this->add_package('2');
         $this->userb = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->groupa = (int)$this->getDataGenerator()->create_group(['courseid' => $this->course->id])->id;
         $this->groupb = (int)$this->getDataGenerator()->create_group(['courseid' => $this->course->id])->id;
@@ -357,6 +361,8 @@ final class rich_report_test extends \advanced_testcase {
      * Versions with the same package date are ordered by version in code point order (strcmp), never numerically.
      */
     public function test_version_ties_by_code_point(): void {
+        $this->add_package('9');
+        $this->add_package('10');
         [$session, $token] = $this->launches['B'];
         $this->post_ok($token, [
             $this->sm($session, 'experienced', 'licao/l9', 4, ['duration' => 'PT1S'], [], '9'),
@@ -378,6 +384,45 @@ final class rich_report_test extends \advanced_testcase {
         $DB->set_field('scormmakercmi5_session', 'status', 3, ['id' => $session->id]);
         $drop = rich_report::dropoff_by_lesson((int)$this->instance->id, '1', $this->everyone());
         $this->assertSame(['10', '9'], array_column($drop, 'smitem'));
+    }
+
+    /**
+     * A version that no package of the activity has (invented in the statements) is never offered (finding 1).
+     */
+    public function test_versions_ignores_version_without_package(): void {
+        [$session, $token] = $this->launches['B'];
+        $this->post_ok($token, [$this->sm($session, 'experienced', 'licao/l1', 4, ['duration' => 'PT1S'], [], '9999')]);
+        $versions = rich_report::versions((int)$this->instance->id);
+        $this->assertSame(['1', '2'], array_map('strval', array_keys($versions)));
+    }
+
+    /**
+     * The package of a version is the one whose signed manifest has it; a version of no package has none.
+     */
+    public function test_package_for_version_unknown_is_null(): void {
+        [$session, $token] = $this->launches['B'];
+        $this->post_ok($token, [$this->sm($session, 'experienced', 'licao/l1', 4, ['duration' => 'PT1S'], [], '9999')]);
+        $pkg = rich_report::package_for_version((int)$this->instance->id, '1');
+        $this->assertEquals($this->instance->currentpkgid, $pkg->id);
+        $this->assertNull(rich_report::package_for_version((int)$this->instance->id, '9999'));
+    }
+
+    /**
+     * Adds a later package of the activity with a version (same date as the current one), as a new import would.
+     *
+     * @param string $smversion Version of its signed manifest.
+     */
+    private function add_package(string $smversion): void {
+        global $DB;
+        $pkg = $DB->get_record('scormmakercmi5_pkg', ['id' => $this->instance->currentpkgid], '*', MUST_EXIST);
+        unset($pkg->id);
+        $pkg->versionnum = (int)$DB->get_field_sql(
+            'SELECT MAX(versionnum) FROM {scormmakercmi5_pkg} WHERE scormmakercmi5id = ?',
+            [$this->instance->id]
+        ) + 1;
+        $pkg->smversion = $smversion;
+        $pkg->richstructure = null;
+        $DB->insert_record('scormmakercmi5_pkg', $pkg);
     }
 
     /**

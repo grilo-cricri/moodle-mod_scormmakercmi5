@@ -51,37 +51,39 @@ final class rich_report {
     private const COMPONENT_LISTS = ['choices', 'scale', 'source', 'target', 'steps'];
 
     /**
-     * The package versions with statements of the SCORM Maker profile, with the date of their package (R8.2).
+     * The package versions of the activity with statements of the SCORM Maker profile, with the date of their package
+     * (R8.2).
      *
-     * The package of a version is the pkg whose signed manifest has that version; otherwise the newest package the
-     * statements of that version were stored under. Newest first.
+     * Only the versions of the signed manifests of the packages of the activity (pkg.smversion): the version in a
+     * statement is sent by the content, so a version no package has (invented by a learner) is never offered (finding
+     * 1). The package of a version is the newest pkg with that version. Newest first.
      *
      * @param int $instanceid Instance id.
      * @return array smversion => timecreated of the package.
      */
     public static function versions(int $instanceid): array {
         global $DB;
-        $sql = "SELECT s.smversion, MAX(s.pkgid) AS pkgid
-                  FROM {scormmakercmi5_stmt} s
-                 WHERE s.scormmakercmi5id = :instanceid AND s.smprofile = 1 AND s.smversion IS NOT NULL
-              GROUP BY s.smversion";
-        $rows = $DB->get_records_sql($sql, ['instanceid' => $instanceid]);
-        $pkgs = $DB->get_records(
+        $pkgs = $DB->get_records_select(
             'scormmakercmi5_pkg',
-            ['scormmakercmi5id' => $instanceid],
+            'scormmakercmi5id = :instanceid AND smversion IS NOT NULL',
+            ['instanceid' => $instanceid],
             'versionnum',
             'id, smversion, timecreated'
         );
         $byversion = [];
         foreach ($pkgs as $pkg) {
-            if ($pkg->smversion !== null) {
-                $byversion[(string)$pkg->smversion] = (int)$pkg->timecreated;
-            }
+            $byversion[(string)$pkg->smversion] = (int)$pkg->timecreated;
         }
+        if (!$byversion) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_map('strval', array_keys($byversion)), SQL_PARAMS_NAMED, 'v');
+        $sql = "SELECT DISTINCT s.smversion
+                  FROM {scormmakercmi5_stmt} s
+                 WHERE s.scormmakercmi5id = :instanceid AND s.smprofile = 1 AND s.smversion {$insql}";
         $versions = [];
-        foreach ($rows as $row) {
-            $version = (string)$row->smversion;
-            $versions[$version] = $byversion[$version] ?? (int)($pkgs[$row->pkgid]->timecreated ?? 0);
+        foreach ($DB->get_fieldset_sql($sql, $params + ['instanceid' => $instanceid]) as $version) {
+            $versions[(string)$version] = $byversion[(string)$version];
         }
         // Ties by version in code point order (strcmp): <=> would compare "10" and "9" as numbers.
         uksort($versions, static fn($a, $b): int => ($versions[$b] <=> $versions[$a]) ?: strcmp((string)$a, (string)$b));
@@ -89,11 +91,13 @@ final class rich_report {
     }
 
     /**
-     * The package of a version (the one whose signature the rich report rechecks).
+     * The package of a version (the one whose signature the rich report rechecks): the newest pkg of the activity whose
+     * signed manifest has that version. Never a package guessed from the statements: their version is sent by the
+     * content (finding 1).
      *
      * @param int $instanceid Instance id.
      * @param string $smversion Package version.
-     * @return \stdClass|null scormmakercmi5_pkg row.
+     * @return \stdClass|null scormmakercmi5_pkg row, null when no package of the activity has that version.
      */
     public static function package_for_version(int $instanceid, string $smversion): ?\stdClass {
         global $DB;
@@ -105,16 +109,7 @@ final class rich_report {
             0,
             1
         );
-        if ($pkgs) {
-            return reset($pkgs);
-        }
-        $pkgid = $DB->get_field_sql(
-            "SELECT MAX(s.pkgid)
-               FROM {scormmakercmi5_stmt} s
-              WHERE s.scormmakercmi5id = :instanceid AND s.smversion = :smversion",
-            ['instanceid' => $instanceid, 'smversion' => $smversion]
-        );
-        return $pkgid ? ($DB->get_record('scormmakercmi5_pkg', ['id' => $pkgid]) ?: null) : null;
+        return $pkgs ? reset($pkgs) : null;
     }
 
     /**
