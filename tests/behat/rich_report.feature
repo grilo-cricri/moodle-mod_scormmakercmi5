@@ -41,6 +41,7 @@ Feature: Rich report of a SCORM Maker package
     And I should see "Lessons visited"
     And I should see "Lição 1" in the "Lessons visited" "table"
     And I should see "Right" in the "Quanto é 1 + 1?" "table_row"
+    And I should see "Question texts, choices and correct answers are taken from the first record the content sent for each question, not from the signed package."
     And I should see "Progress over time"
     And the page should meet accessibility standards
     And I follow "Back to the rich report"

@@ -511,7 +511,11 @@ final class rich_report {
         $structure = $pkg ? analysis_structure::decode($pkg->richstructure ?? null) : null;
         $titles = [];
         foreach (is_array($structure['licoes'] ?? null) ? $structure['licoes'] : [] as $lesson) {
-            if (is_array($lesson) && is_string($lesson['id'] ?? null) && is_string($lesson['titulo'] ?? null)) {
+            // A blank title never replaces the name of itemdef.
+            if (
+                is_array($lesson) && is_string($lesson['id'] ?? null) && is_string($lesson['titulo'] ?? null)
+                    && trim($lesson['titulo']) !== ''
+            ) {
                 $titles[$lesson['id']] = $lesson['titulo'];
             }
         }

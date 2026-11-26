@@ -67,7 +67,8 @@ $instance = $DB->get_record('scormmakercmi5', ['id' => $cm->instance], '*', MUST
 if (!in_array($mode, ['basic', 'rich', 'user', 'statements'], true)) {
     $mode = 'basic';
 }
-// The version is an allowlist: only a version with statements in this activity is accepted (R8.2).
+// The version is an allowlist: only a version of a package of this activity (pkg.smversion) that has statements in
+// this activity is accepted (R8.2); a version only named by statements is never accepted.
 $versions = $mode === 'rich' ? rich_report::versions((int)$instance->id) : [];
 $defaultversion = '';
 if ($mode === 'rich') {

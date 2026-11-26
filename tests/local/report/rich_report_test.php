@@ -435,6 +435,15 @@ final class rich_report_test extends \advanced_testcase {
     }
 
     /**
+     * An empty or blank title in the structure does not replace the name of itemdef.
+     */
+    public function test_lesson_names_blank_title_keeps_itemdef(): void {
+        $this->set_structure([['id' => 'l1', 'titulo' => '  '], ['id' => 'l2', 'titulo' => '']]);
+        $lessons = rich_report::lessons_for_registration((int)$this->regs['A']->id, '1');
+        $this->assertSame(['Lição 1', ''], array_column($lessons, 'name'));
+    }
+
+    /**
      * Without an analysis structure (or with one that cannot be read) the names come from itemdef, as before.
      */
     public function test_lesson_names_fallback_without_structure(): void {
