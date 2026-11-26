@@ -48,6 +48,9 @@ final class statement_query {
     /** @var string Our parameter of the "more" IRL. */
     public const CURSOR = 'cursor';
 
+    /** @var int Above this many candidate courses the reporting credential does not narrow by course (too long a list). */
+    private const MAX_CANDIDATE_COURSES = 1000;
+
     /** @var string[] Parameters allowed with statementId or voidedStatementId (xAPI 1.0.3 part 3 §2.1.3). */
     private const SINGLE_PARAMS = ['statementId', 'voidedStatementId', 'attachments', 'format'];
 
@@ -361,7 +364,9 @@ final class statement_query {
         }
         $capability = 'mod/scormmakercmi5:viewreports';
         // The result is a list of course records (not keyed by course id).
-        $courses = array_column(get_user_capability_course($capability, $userid, true, '', '', 0) ?: [], 'id');
+        // One more than the threshold is enough: above it the list is not used.
+        $limit = self::MAX_CANDIDATE_COURSES + 1;
+        $courses = array_column(get_user_capability_course($capability, $userid, true, '', '', $limit) ?: [], 'id');
         $sql = "SELECT cm.course
                   FROM {course_modules} cm
                   JOIN {modules} m ON m.id = cm.module AND m.name = :modname
@@ -380,7 +385,7 @@ final class statement_query {
             $courses[] = (int)$course;
         }
         $courses = array_values(array_unique(array_map('intval', $courses)));
-        return count($courses) > 1000 ? null : $courses;
+        return count($courses) > self::MAX_CANDIDATE_COURSES ? null : $courses;
     }
 
     /**

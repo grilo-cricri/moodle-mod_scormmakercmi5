@@ -521,16 +521,38 @@ final class rich_report {
      * names its lessons, so a definition sent by the content never renames one. Empty without that package or without
      * a structure (the names then come from itemdef).
      *
-     * The structure is covered by the signed manifest: it is authentic only while the package is verified, and the
-     * rich report is shown only when the package of the version (package_for_version()) is verified at this opening.
+     * pkg.richstructure is a copy of analysis/estrutura.json stored at import, not read again from the package here.
+     * It is trusted because the rich report is shown only when the package of the version (package_for_version()) is
+     * verified: its signature and file map are checked at this opening, and its bytes by a full check no older than
+     * recheckminhours (or hashed at this opening).
+     *
+     * Memoised for the request by package and structure (sha1 of the stored copy): the activity view asks for the
+     * names of several figures; a changed structure is a new key.
      *
      * @param int $instanceid Instance id.
      * @param string $smversion Package version.
      * @return string[] lesson id (smitem) => title (raw: escaped on output).
      */
     private static function lesson_titles(int $instanceid, string $smversion): array {
+        static $memo = [];
         $pkg = self::package_for_version($instanceid, $smversion);
-        $structure = $pkg ? analysis_structure::decode($pkg->richstructure ?? null) : null;
+        if (!$pkg || $pkg->richstructure === null || $pkg->richstructure === '') {
+            return [];
+        }
+        $key = $pkg->id . ':' . sha1((string)$pkg->richstructure);
+        if (!isset($memo[$key])) {
+            $memo[$key] = self::titles_of(analysis_structure::decode($pkg->richstructure));
+        }
+        return $memo[$key];
+    }
+
+    /**
+     * The non-blank lesson titles of a decoded analysis structure.
+     *
+     * @param array|null $structure Decoded structure (analysis_structure::decode()).
+     * @return string[] lesson id => title.
+     */
+    private static function titles_of(?array $structure): array {
         $titles = [];
         foreach (is_array($structure['licoes'] ?? null) ? $structure['licoes'] : [] as $lesson) {
             // A blank title never replaces the name of itemdef.
