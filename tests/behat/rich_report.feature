@@ -31,6 +31,7 @@ Feature: Rich report of a SCORM Maker package
     And I should see "Quanto é 1 + 1?" in the "Success rate per question" "table"
     And I should see "100.0%" in the "Quanto é 1 + 1?" "table_row"
     And I should see "Dois" in the "Quanto é 1 + 1?" "table_row"
+    And I should see "Question texts, choices and correct answers are taken from the first record the content sent for each question, not from the signed package."
     And I should not see "@template"
     And I should not see "Example context"
     And the page should meet accessibility standards

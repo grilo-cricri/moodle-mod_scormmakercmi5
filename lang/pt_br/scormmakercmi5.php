@@ -249,6 +249,7 @@ $string['reportviewstatements'] = 'Ver statements';
 $string['resetattempts'] = 'Apagar as tentativas de todos os alunos';
 $string['reviewmode'] = 'Sempre oferecer "Revisar"';
 $string['reviewmode_help'] = 'Quando ativado, "Revisar" (launchMode Review do cmi5) é oferecido para toda unidade atribuível; senão, só para as unidades que o aluno já satisfez.';
+$string['rich_questionsource'] = 'O enunciado, as alternativas e a resposta correta de cada questão vêm do primeiro registro enviado pelo conteúdo, não do pacote assinado.';
 $string['richanswer_descoberto'] = 'Descoberto';
 $string['richanswer_naosei'] = 'Não sabia';
 $string['richanswer_sei'] = 'Sabia';

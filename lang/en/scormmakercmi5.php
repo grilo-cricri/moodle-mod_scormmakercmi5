@@ -249,6 +249,7 @@ $string['reportviewstatements'] = 'View statements';
 $string['resetattempts'] = 'Delete the attempts of all learners';
 $string['reviewmode'] = 'Always offer "Review"';
 $string['reviewmode_help'] = 'When enabled, "Review" (cmi5 launchMode Review) is offered for every assignable unit; otherwise only for units the learner has satisfied.';
+$string['rich_questionsource'] = 'Question texts, choices and correct answers are taken from the first record the content sent for each question, not from the signed package.';
 $string['richanswer_descoberto'] = 'Discovered';
 $string['richanswer_naosei'] = 'Didn\'t know';
 $string['richanswer_sei'] = 'Knew';

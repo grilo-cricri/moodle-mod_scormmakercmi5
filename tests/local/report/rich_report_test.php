@@ -22,6 +22,7 @@ global $CFG;
 require_once(\core_component::get_component_directory('mod_scormmakercmi5') . '/tests/fixtures/lrs_session.php');
 
 use mod_scormmakercmi5\local\cmi5_vocab as vocab;
+use mod_scormmakercmi5\local\package\analysis_structure;
 use mod_scormmakercmi5_test_package_builder as builder;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_scormmakercmi5\local\report\rich_report::class)]
@@ -405,6 +406,68 @@ final class rich_report_test extends \advanced_testcase {
         $pkg = rich_report::package_for_version((int)$this->instance->id, '1');
         $this->assertEquals($this->instance->currentpkgid, $pkg->id);
         $this->assertNull(rich_report::package_for_version((int)$this->instance->id, '9999'));
+    }
+
+    /**
+     * The names of the lessons come from the analysis structure of the package of the version, not from the
+     * definition the content sent (finding 1); a lesson the structure does not have keeps the name of itemdef.
+     */
+    public function test_lesson_names_come_from_structure(): void {
+        global $DB;
+        $DB->set_field('scormmakercmi5_itemdef', 'name', json_encode(['pt-BR' => 'X falso']), ['smitem' => 'l1']);
+        $this->set_structure([['id' => 'l1', 'titulo' => 'Lição 1'], ['id' => 'l2', 'titulo' => 'Lição 2']]);
+        $instanceid = (int)$this->instance->id;
+
+        $lessons = rich_report::lessons_for_registration((int)$this->regs['A']->id, '1');
+        $this->assertSame(['Lição 1', 'Lição 2'], array_column($lessons, 'name'));
+        $avg = $this->by_item(rich_report::avg_time_per_lesson($instanceid, '1', $this->everyone()));
+        $this->assertSame('Lição 1', $avg['l1']->name);
+        $this->assertSame('Lição 2', $avg['l2']->name);
+        $drop = $this->by_item(rich_report::dropoff_by_lesson($instanceid, '1', $this->everyone()));
+        $this->assertSame('Lição 1', $drop['l1']->name);
+
+        // The structure of the package of version '1' says nothing of version '2' (another package).
+        $this->assertSame([''], array_column(rich_report::lessons_for_registration((int)$this->regs['A']->id, '2'), 'name'));
+        // A lesson missing from the structure keeps the name of itemdef.
+        $this->set_structure([['id' => 'l2', 'titulo' => 'Lição 2']]);
+        $lessons = rich_report::lessons_for_registration((int)$this->regs['A']->id, '1');
+        $this->assertSame(['X falso', 'Lição 2'], array_column($lessons, 'name'));
+    }
+
+    /**
+     * Without an analysis structure (or with one that cannot be read) the names come from itemdef, as before.
+     */
+    public function test_lesson_names_fallback_without_structure(): void {
+        global $DB;
+        $DB->set_field('scormmakercmi5_itemdef', 'name', json_encode(['pt-BR' => 'X falso']), ['smitem' => 'l1']);
+        $instanceid = (int)$this->instance->id;
+        $lessons = rich_report::lessons_for_registration((int)$this->regs['A']->id, '1');
+        $this->assertSame(['X falso', ''], array_column($lessons, 'name'));
+        $DB->set_field('scormmakercmi5_pkg', 'richstructure', '{not json', ['id' => $this->instance->currentpkgid]);
+        $avg = $this->by_item(rich_report::avg_time_per_lesson($instanceid, '1', $this->everyone()));
+        $this->assertSame('X falso', $avg['l1']->name);
+        $this->assertSame('', $avg['l2']->name);
+    }
+
+    /**
+     * Stores an analysis structure (lessons without blocks) on the package of version '1'.
+     *
+     * @param array $lessons Lessons: id, titulo.
+     */
+    private function set_structure(array $lessons): void {
+        global $DB;
+        $json = json_encode(['v' => 1, 'courseId' => 'c1', 'licoes' => array_map(
+            static fn(array $lesson): array => $lesson + ['blocos' => []],
+            $lessons
+        ), 'blocos' => new \stdClass()]);
+        $structure = analysis_structure::from_json($json, []);
+        $this->assertNotNull($structure);
+        $DB->set_field(
+            'scormmakercmi5_pkg',
+            'richstructure',
+            analysis_structure::encode($structure),
+            ['id' => $this->instance->currentpkgid]
+        );
     }
 
     /**

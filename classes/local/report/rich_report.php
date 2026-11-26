@@ -17,6 +17,7 @@
 namespace mod_scormmakercmi5\local\report;
 
 use mod_scormmakercmi5\local\cmi5_vocab as vocab;
+use mod_scormmakercmi5\local\package\analysis_structure;
 use mod_scormmakercmi5\local\package\course_structure;
 use mod_scormmakercmi5\local\runtime\launcher;
 
@@ -26,8 +27,9 @@ use mod_scormmakercmi5\local\runtime\launcher;
  * Every query is filtered by the package version of the statements (smversion, R8.2) and reads indexed columns only:
  * per learner by regid (index regtimestamp: regid, timestampms); per activity by scormmakercmi5id + smversion + smkind
  * (index instanceversionkind), with the verb, the user filter and the result columns read from the rows found. The
- * payload is read only for the last answer of each question of ONE learner (the response). The texts of the lessons
- * and questions come from itemdef (design §3.12), never from the payloads.
+ * payload is read only for the last answer of each question of ONE learner (the response). The names of the lessons
+ * come from the analysis structure of the package of the version when it has one, else from itemdef; the texts of the
+ * questions come from itemdef (design §3.12); never from the payloads.
  *
  * Raw SQL, justified (global constraints, design §8.2, §16): GROUP BY aggregates, the average of per-registration
  * sums and the "last per registration" subquery (NOT EXISTS of a later row; ties broken by id) cannot be written with
@@ -483,7 +485,37 @@ final class rich_report {
             ];
         }
         $rs->close();
+        if ($kind === self::KIND_LESSON) {
+            foreach (self::lesson_titles($instanceid, $smversion) as $smitem => $title) {
+                $items[(string)$smitem] = (object)['name' => $title, 'question' => $title, 'choices' => [], 'correct' => '',
+                    'type' => '', 'texts' => []];
+            }
+        }
         return $items;
+    }
+
+    /**
+     * The titles of the lessons in the analysis structure of the package of a version (finding 1): the signed package
+     * names its lessons, so a definition sent by the content never renames one. Empty without that package or without
+     * a structure (the names then come from itemdef).
+     *
+     * The structure is covered by the signed manifest: it is authentic only while the package is verified, and the
+     * rich report is shown only when the package of the version (package_for_version()) is verified at this opening.
+     *
+     * @param int $instanceid Instance id.
+     * @param string $smversion Package version.
+     * @return string[] lesson id (smitem) => title (raw: escaped on output).
+     */
+    private static function lesson_titles(int $instanceid, string $smversion): array {
+        $pkg = self::package_for_version($instanceid, $smversion);
+        $structure = $pkg ? analysis_structure::decode($pkg->richstructure ?? null) : null;
+        $titles = [];
+        foreach (is_array($structure['licoes'] ?? null) ? $structure['licoes'] : [] as $lesson) {
+            if (is_array($lesson) && is_string($lesson['id'] ?? null) && is_string($lesson['titulo'] ?? null)) {
+                $titles[$lesson['id']] = $lesson['titulo'];
+            }
+        }
+        return $titles;
     }
 
     /**
