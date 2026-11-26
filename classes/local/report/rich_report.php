@@ -24,7 +24,8 @@ use mod_scormmakercmi5\local\runtime\launcher;
 /**
  * Figures of the rich report of a verified SCORM Maker package (R8, design §8.2), from the statements only (R8.3).
  *
- * Every query is filtered by the package version of the statements (smversion, R8.2) and reads indexed columns only:
+ * Every query is filtered by the package version of the statements (smversion, R8.2), counting a statement only when
+ * its own package has that version (own_package_has_version(), audit B-1), and reads indexed columns only:
  * per learner by regid (index regtimestamp: regid, timestampms); per activity by scormmakercmi5id + smversion + smkind
  * (index instanceversionkind), with the verb, the user filter and the result columns read from the rows found. The
  * payload is read only for the last answer of each question of ONE learner (the response). The names of the lessons
@@ -56,9 +57,11 @@ final class rich_report {
      * The package versions of the activity with statements of the SCORM Maker profile, with the date of their package
      * (R8.2).
      *
-     * Only the versions of the signed manifests of the packages of the activity (pkg.smversion): the version in a
-     * statement is sent by the content, so a version no package has (invented by a learner) is never offered (finding
-     * 1). The package of a version is the newest pkg with that version. Newest first.
+     * Only the versions of the signed manifests of the packages of the activity (pkg.smversion), and only from the
+     * statements stored on a package of that version (own_package_has_version()): the version in a statement is sent
+     * by the content, so a version no package has (invented by a learner) or the version of another package is never
+     * offered from it (finding 1, audit B-1). The package of a version is the newest pkg with that version. Newest
+     * first.
      *
      * @param int $instanceid Instance id.
      * @return array smversion => timecreated of the package.
@@ -79,13 +82,14 @@ final class rich_report {
         if (!$byversion) {
             return [];
         }
-        [$insql, $params] = $DB->get_in_or_equal(array_map('strval', array_keys($byversion)), SQL_PARAMS_NAMED, 'v');
         $sql = "SELECT DISTINCT s.smversion
                   FROM {scormmakercmi5_stmt} s
-                 WHERE s.scormmakercmi5id = :instanceid AND s.smprofile = 1 AND s.smversion {$insql}";
+                 WHERE s.scormmakercmi5id = :instanceid AND s.smprofile = 1 AND " . self::own_package_has_version('s');
         $versions = [];
-        foreach ($DB->get_fieldset_sql($sql, $params + ['instanceid' => $instanceid]) as $version) {
-            $versions[(string)$version] = $byversion[(string)$version];
+        foreach ($DB->get_fieldset_sql($sql, ['instanceid' => $instanceid]) as $version) {
+            if (isset($byversion[(string)$version])) {
+                $versions[(string)$version] = $byversion[(string)$version];
+            }
         }
         // Ties by version in code point order (strcmp): <=> would compare "10" and "9" as numbers.
         uksort($versions, static fn($a, $b): int => ($versions[$b] <=> $versions[$a]) ?: strcmp((string)$a, (string)$b));
@@ -126,7 +130,7 @@ final class rich_report {
         $sql = "SELECT s.smitem, COUNT(1) AS visitas, SUM(s.durationms) AS tempo, MIN(s.timestampms) AS firstms
                   FROM {scormmakercmi5_stmt} s
                  WHERE s.regid = :regid AND s.smprofile = 1 AND s.smversion = :smversion AND s.smkind = :kind
-                       AND s.verb = :verb
+                       AND s.verb = :verb AND " . self::own_package_has_version('s') . "
               GROUP BY s.smitem
               ORDER BY firstms, s.smitem";
         $rows = $DB->get_records_sql($sql, ['regid' => $regid, 'smversion' => $smversion,
@@ -156,7 +160,7 @@ final class rich_report {
         $sql = "SELECT s.id, s.timestampms, s.progress
                   FROM {scormmakercmi5_stmt} s
                  WHERE s.regid = :regid AND s.smprofile = 1 AND s.smversion = :smversion AND s.verb = :verb
-                       AND s.progress IS NOT NULL
+                       AND s.progress IS NOT NULL AND " . self::own_package_has_version('s') . "
               ORDER BY s.timestampms, s.id";
         $rows = $DB->get_records_sql($sql, ['regid' => $regid, 'smversion' => $smversion,
             'verb' => vocab::VERB_PROGRESSED]);
@@ -181,7 +185,7 @@ final class rich_report {
         $sql = "SELECT s.id, s.smitem, s.success, s.timestampms
                   FROM {scormmakercmi5_stmt} s
                  WHERE s.regid = :regid AND s.smprofile = 1 AND s.smversion = :smversion AND s.smkind = :kind
-                       AND s.verb = :verb AND " . self::is_last('s') . "
+                       AND s.verb = :verb AND " . self::own_package_has_version('s') . " AND " . self::is_last('s') . "
               ORDER BY s.smitem";
         $rows = $DB->get_records_sql($sql, $params);
         $payloads = $rows ? $DB->get_records_list('scormmakercmi5_stmt', 'id', array_keys($rows), '', 'id, payload') : [];
@@ -364,7 +368,8 @@ final class rich_report {
                  JOIN {user} u ON u.id = r.userid
                 WHERE r.scormmakercmi5id = :instanceid AND u.deleted = 0{$users}
                       AND EXISTS (SELECT 1 FROM {scormmakercmi5_stmt} s
-                                   WHERE s.regid = r.id AND s.smprofile = 1 AND s.smversion = :smversion)";
+                                   WHERE s.regid = r.id AND s.smprofile = 1 AND s.smversion = :smversion
+                                         AND " . self::own_package_has_version('s') . ")";
         $namefields = \core_user\fields::for_name()->get_sql('u', false, '', '', false)->selects;
         $rows = $DB->get_records_sql(
             "SELECT u.id, r.id AS regid, {$namefields} {$from} ORDER BY u.lastname, u.firstname, u.id",
@@ -393,10 +398,26 @@ final class rich_report {
         group_filter $filter
     ): array {
         $where = 's.scormmakercmi5id = :instanceid AND s.smprofile = 1 AND s.smversion = :smversion AND s.smkind = :kind
-                  AND s.verb = :verb';
+                  AND s.verb = :verb AND ' . self::own_package_has_version('s');
         $params = ['instanceid' => $instanceid, 'smversion' => $smversion, 'kind' => $kind, 'verb' => $verb];
         [$gsql, $gparams] = $filter->sql('s.userid', 'f');
         return [$where . $gsql, $params + $gparams];
+    }
+
+    /**
+     * Condition: the package the statement is stored on (its registration's) has the version the statement declares
+     * (audit B-1). A statement counts for a version only then: the version is sent by the content, and a registration
+     * on one package must not add to the figures of another package of the activity. The player of SCORM Maker sends
+     * the version of the manifest of the package it runs, so a legitimate statement always passes.
+     *
+     * Correlated on the primary key of the package, so it adds no parameter. Also used by block_report.
+     *
+     * @param string $alias Alias of the statement row.
+     * @return string SQL.
+     */
+    public static function own_package_has_version(string $alias): string {
+        return "EXISTS (SELECT 1 FROM {scormmakercmi5_pkg} sp
+                         WHERE sp.id = {$alias}.pkgid AND sp.smversion = {$alias}.smversion)";
     }
 
     /**
@@ -430,7 +451,8 @@ final class rich_report {
     }
 
     /**
-     * The texts of the items of a version from itemdef, in the language of the viewer (the newest package wins).
+     * The texts of the items of a version from itemdef, in the language of the viewer (the newest package wins). Only
+     * the rows of a package of that version (audit B-2): a row written for another version is never read.
      *
      * @param int $instanceid Instance id.
      * @param string $smversion Package version.
@@ -442,7 +464,7 @@ final class rich_report {
         global $DB;
         $sql = "SELECT d.id, d.smitem, d.name, d.definition
                   FROM {scormmakercmi5_itemdef} d
-                  JOIN {scormmakercmi5_pkg} p ON p.id = d.pkgid
+                  JOIN {scormmakercmi5_pkg} p ON p.id = d.pkgid AND p.smversion = d.smversion
                  WHERE p.scormmakercmi5id = :instanceid AND d.smversion = :smversion AND d.smkind = :kind
               ORDER BY d.pkgid DESC";
         $lang = current_language();

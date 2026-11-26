@@ -32,7 +32,7 @@ use mod_scormmakercmi5_test_package_builder as builder;
  * Statements go through the real ingestion (store_batch, via the LRS router). Learner A (version '1'): lessons l1
  * (30 s + 10 s) and l2 (20 s), progress 30 then 60, question q1 wrong then right (response "b"), q2 right, then the
  * session is terminated with the AU not completed; plus one lesson l9 of version '2' (a later package of the
- * activity; the registration stays on the package of version '1'). Learner B (version '1'): l1
+ * activity), stored on that package as a registration on it would store it. Learner B (version '1'): l1
  * (50 s), q1 right then wrong, progress 50, session still open.
  *
  * @package    mod_scormmakercmi5
@@ -64,6 +64,9 @@ final class rich_report_test extends \advanced_testcase {
     /** @var array Open sessions by letter: [session, token]. */
     private array $launches = [];
 
+    /** @var int Package of version '2'. */
+    private int $pkg2;
+
     /**
      * Activity, two learners and their statements.
      */
@@ -77,7 +80,7 @@ final class rich_report_test extends \advanced_testcase {
         set_config('requireprefsread', 0, 'mod_scormmakercmi5');
         // The signed manifest of the package has version '1'; version '2' is a later package of the activity.
         $DB->set_field('scormmakercmi5_pkg', 'smversion', '1', ['id' => $this->instance->currentpkgid]);
-        $this->add_package('2');
+        $this->pkg2 = $this->add_package('2');
         $this->userb = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->groupa = (int)$this->getDataGenerator()->create_group(['courseid' => $this->course->id])->id;
         $this->groupb = (int)$this->getDataGenerator()->create_group(['courseid' => $this->course->id])->id;
@@ -117,6 +120,8 @@ final class rich_report_test extends \advanced_testcase {
             $this->sm($session, 'experienced', 'licao/l9', 5, ['duration' => 'PT99S'], [], '2'),
             $this->terminated($session),
         ]);
+        // The statement of version '2' counts for it only on its package (audit B-1).
+        $this->move_to_package('2', $this->pkg2);
         [$session, $token] = $this->launches['B'];
         $this->post_ok($token, [
             $this->cmi5_statement($session, vocab::VERB_INITIALIZED),
@@ -362,13 +367,15 @@ final class rich_report_test extends \advanced_testcase {
      * Versions with the same package date are ordered by version in code point order (strcmp), never numerically.
      */
     public function test_version_ties_by_code_point(): void {
-        $this->add_package('9');
-        $this->add_package('10');
+        $pkg9 = $this->add_package('9');
+        $pkg10 = $this->add_package('10');
         [$session, $token] = $this->launches['B'];
         $this->post_ok($token, [
             $this->sm($session, 'experienced', 'licao/l9', 4, ['duration' => 'PT1S'], [], '9'),
             $this->sm($session, 'experienced', 'licao/l9', 5, ['duration' => 'PT1S'], [], '10'),
         ]);
+        $this->move_to_package('9', $pkg9);
+        $this->move_to_package('10', $pkg10);
         $versions = rich_report::versions((int)$this->instance->id);
         $this->assertSame(['1', '10', '2', '9'], array_map('strval', array_keys($versions)));
     }
@@ -459,6 +466,97 @@ final class rich_report_test extends \advanced_testcase {
     }
 
     /**
+     * A statement counts for a version only when its own package has that version (audit B-1): a registration on the
+     * package of version '1' that declares version '2' (the version of another package of the activity) is left out
+     * of every figure of version '2'; the legitimate statement of version '2' still counts.
+     */
+    public function test_statement_of_another_package_does_not_count(): void {
+        global $DB;
+        $id = (int)$this->instance->id;
+        $regb = (int)$this->regs['B']->id;
+        $before = [
+            rich_report::avg_time_per_lesson($id, '2', $this->everyone()),
+            rich_report::learners($id, '2', $this->everyone(), 0, 50),
+        ];
+        [$session, $token] = $this->launches['B'];
+        $this->post_ok($token, [
+            $this->sm($session, 'experienced', 'licao/l9', 6, ['duration' => 'PT77S'], [], '2'),
+            $this->sm($session, 'experienced', 'licao/l8', 6, ['duration' => 'PT7S'], [], '2'),
+            $this->sm($session, 'progressed', '', 6, ['extensions' => [vocab::EXT_PROGRESS => 90]], [], '2'),
+            $this->sm($session, 'answered', 'questao/q1', 7, ['success' => true, 'response' => 'b'], [], '2'),
+        ]);
+        $stored = $DB->count_records('scormmakercmi5_stmt', ['regid' => $regb, 'smversion' => '2']);
+        $this->assertSame(4, $stored, 'stored, as any statement');
+
+        $avg = $this->by_item(rich_report::avg_time_per_lesson($id, '2', $this->everyone()));
+        $this->assertSame(['l9'], array_keys($avg));
+        $this->assertSame(1, $avg['l9']->learners);
+        $this->assertSame(99000, $avg['l9']->average);
+        $this->assertEquals($before[0], array_values($avg));
+        $this->assertSame([], rich_report::question_success_rates($id, '2', $this->everyone()));
+        $this->assertEquals($before[1], rich_report::learners($id, '2', $this->everyone(), 0, 50));
+        $this->assertSame(1, rich_report::learners($id, '2', $this->everyone(), 0, 50)[1], 'only A');
+        $this->assertSame([], rich_report::lessons_for_registration($regb, '2'));
+        $this->assertSame([], rich_report::progress_timeline($regb, '2'));
+        $this->assertSame([], rich_report::answers_for_registration($regb, '2'));
+        // B's session ends: B is still no drop-off of version '2'.
+        $DB->set_field('scormmakercmi5_session', 'status', 3, ['id' => $session->id]);
+        $this->assertSame(['l9'], array_column(rich_report::dropoff_by_lesson($id, '2', $this->everyone()), 'smitem'));
+        // A's legitimate statement of version '2' still counts.
+        $lessonsa = rich_report::lessons_for_registration((int)$this->regs['A']->id, '2');
+        $this->assertSame(['l9'], array_column($lessonsa, 'smitem'));
+        // Version '1' is unchanged.
+        $avg1 = $this->by_item(rich_report::avg_time_per_lesson($id, '1', $this->everyone()));
+        $this->assertSame(['l1', 'l2'], array_keys($avg1));
+        $this->assertSame(45000, $avg1['l1']->average);
+    }
+
+    /**
+     * A version whose only statements come from registrations on another package is not offered (audit B-1).
+     */
+    public function test_versions_ignores_statements_of_another_package(): void {
+        $this->add_package('3');
+        [$session, $token] = $this->launches['B'];
+        $this->post_ok($token, [$this->sm($session, 'experienced', 'licao/l1', 4, ['duration' => 'PT1S'], [], '3')]);
+        $this->assertSame(['1', '2'], array_map('strval', array_keys(rich_report::versions((int)$this->instance->id))));
+    }
+
+    /**
+     * An item definition of a package whose version is not the version of the row (written before the ingestion kept
+     * only the version of the registration's package) never names an item of that version (audit B-2).
+     */
+    public function test_itemdef_of_another_package_is_not_used(): void {
+        global $DB;
+        $id = (int)$this->instance->id;
+        $forged = (object)[
+            'pkgid' => $this->instance->currentpkgid, 'smversion' => '2', 'smkind' => rich_report::KIND_LESSON,
+            'smitem' => 'l9', 'objectid' => self::SMCOURSE . '/licao/l9', 'name' => json_encode(['pt-BR' => 'Forjada']),
+            'definition' => null, 'firstseenms' => 0,
+        ];
+        $DB->insert_record('scormmakercmi5_itemdef', $forged);
+        $this->assertSame('', $this->by_item(rich_report::avg_time_per_lesson($id, '2', $this->everyone()))['l9']->name);
+        $this->assertSame([''], array_column(rich_report::lessons_for_registration((int)$this->regs['A']->id, '2'), 'name'));
+        // The definition stored on the package of version '2' names it.
+        $legit = clone $forged;
+        $legit->pkgid = $this->pkg2;
+        $legit->name = json_encode(['pt-BR' => 'Lição 9']);
+        $DB->insert_record('scormmakercmi5_itemdef', $legit);
+        $this->assertSame('Lição 9', $this->by_item(rich_report::avg_time_per_lesson($id, '2', $this->everyone()))['l9']->name);
+    }
+
+    /**
+     * Moves the statements of a version to a package, as a registration on that package would have stored them.
+     *
+     * @param string $smversion Version.
+     * @param int $pkgid Package.
+     */
+    private function move_to_package(string $smversion, int $pkgid): void {
+        global $DB;
+        $where = ['scormmakercmi5id' => $this->instance->id, 'smversion' => $smversion];
+        $DB->set_field('scormmakercmi5_stmt', 'pkgid', $pkgid, $where);
+    }
+
+    /**
      * Stores an analysis structure (lessons without blocks) on the package of version '1'.
      *
      * @param array $lessons Lessons: id, titulo.
@@ -483,8 +581,9 @@ final class rich_report_test extends \advanced_testcase {
      * Adds a later package of the activity with a version (same date as the current one), as a new import would.
      *
      * @param string $smversion Version of its signed manifest.
+     * @return int Package id.
      */
-    private function add_package(string $smversion): void {
+    private function add_package(string $smversion): int {
         global $DB;
         $pkg = $DB->get_record('scormmakercmi5_pkg', ['id' => $this->instance->currentpkgid], '*', MUST_EXIST);
         unset($pkg->id);
@@ -494,7 +593,7 @@ final class rich_report_test extends \advanced_testcase {
         ) + 1;
         $pkg->smversion = $smversion;
         $pkg->richstructure = null;
-        $DB->insert_record('scormmakercmi5_pkg', $pkg);
+        return (int)$DB->insert_record('scormmakercmi5_pkg', $pkg);
     }
 
     /**

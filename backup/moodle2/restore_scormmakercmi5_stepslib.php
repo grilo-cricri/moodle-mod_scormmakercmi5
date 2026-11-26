@@ -80,6 +80,9 @@ class restore_scormmakercmi5_activity_structure_step extends restore_activity_st
     /** @var array new regid => registration UUID of the restored registration. */
     private array $registrations = [];
 
+    /** @var array new pkgid => smversion of the restored package (looked up once per package by the item definitions). */
+    private array $pkgversions = [];
+
     /**
      * Defines the paths.
      *
@@ -247,17 +250,27 @@ class restore_scormmakercmi5_activity_structure_step extends restore_activity_st
     }
 
     /**
-     * An item definition of a version.
+     * An item definition of a version; left out when its version is not the version of its restored package (a row
+     * written before the LRS kept only the version of the registration's package: the report never reads it, audit
+     * B-2).
      *
      * @param array $data Data.
      */
     protected function process_scormmakercmi5_itemdef($data) {
         global $DB;
         $data = backup_verbatim::decode('itemdef', (object)$data);
-        $data->pkgid = $this->get_new_parentid('scormmakercmi5_pkg');
-        if ($data->pkgid) {
-            $DB->insert_record('scormmakercmi5_itemdef', $data);
+        $data->pkgid = (int)$this->get_new_parentid('scormmakercmi5_pkg');
+        if (!$data->pkgid) {
+            return;
         }
+        if (!array_key_exists($data->pkgid, $this->pkgversions)) {
+            $this->pkgversions[$data->pkgid] = $DB->get_field('scormmakercmi5_pkg', 'smversion', ['id' => $data->pkgid]);
+        }
+        $pkgversion = $this->pkgversions[$data->pkgid];
+        if ($pkgversion === false || $pkgversion === null || (string)$pkgversion !== (string)$data->smversion) {
+            return;
+        }
+        $DB->insert_record('scormmakercmi5_itemdef', $data);
     }
 
     /**

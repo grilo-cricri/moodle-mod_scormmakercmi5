@@ -97,6 +97,8 @@ final class block_report_test extends \advanced_testcase {
         ]), $record);
         $this->preventResetByRollback();
         set_config('requireprefsread', 0, 'mod_scormmakercmi5');
+        // The signed manifest of the package has the version of the case (the player sends it).
+        $DB->set_field('scormmakercmi5_pkg', 'smversion', $this->case['versaoDoPacote'], ['id' => $this->instance->currentpkgid]);
         foreach (array_keys($this->case['statements']) as $i => $letter) {
             $user = $i === 0 ? $this->user : $this->getDataGenerator()->create_and_enrol($this->course, 'student');
             $this->users[$letter] = (int)$user->id;
@@ -364,6 +366,8 @@ final class block_report_test extends \advanced_testcase {
         );
         $this->assertSame(1, $only['alunos']);
         $this->assertSame(['v1', 'x1'], array_keys($only['blocos']));
+        // The statement of the other version comes from a registration on the package of that version.
+        $this->move_to_new_package('outra-versao');
         $other = block_report::activity(
             (int)$this->instance->id,
             'outra-versao',
@@ -381,6 +385,61 @@ final class block_report_test extends \advanced_testcase {
         $this->assertSame(['alunos' => 0, 'blocos' => []], $nobody);
         $this->assertTrue(block_report::has_blocks((int)$this->instance->id, $this->case['versaoDoPacote']));
         $this->assertFalse(block_report::has_blocks((int)$this->instance->id, 'nenhuma'));
+    }
+
+    /**
+     * A statement counts for a version only when its own package has that version (audit B-1): the statements of
+     * registrations on a package of another version that declare the version of a later package are left out of the
+     * block report of that version.
+     */
+    public function test_statements_of_another_package_do_not_count(): void {
+        global $DB;
+        $this->load_case(0);
+        $version = $this->case['versaoDoPacote'];
+        // The registrations are on a package of version "antiga"; a later package of the activity has the version.
+        $DB->set_field('scormmakercmi5_pkg', 'smversion', 'antiga', ['id' => $this->instance->currentpkgid]);
+        $this->add_package($version);
+        $id = (int)$this->instance->id;
+        $structure = $this->case['estrutura'];
+        $everyone = group_filter::everyone();
+        $this->assertSame(['alunos' => 0, 'blocos' => []], block_report::activity($id, $version, $everyone, $structure));
+        $this->assertFalse(block_report::has_blocks($id, $version));
+        foreach ($this->regs as $letter => $regid) {
+            $this->assertSame([], block_report::learner($regid, $version, $structure)['blocos'], $letter);
+        }
+        // Back on their package of the version, they count again.
+        $DB->set_field('scormmakercmi5_pkg', 'smversion', $version, ['id' => $this->instance->currentpkgid]);
+        $this->assertEquals($this->case['atividade'], block_report::activity($id, $version, $everyone, $structure));
+    }
+
+    /**
+     * Adds a later package of the activity with a version, as a new import would.
+     *
+     * @param string $smversion Version of its signed manifest.
+     * @return int Package id.
+     */
+    private function add_package(string $smversion): int {
+        global $DB;
+        $pkg = $DB->get_record('scormmakercmi5_pkg', ['id' => $this->instance->currentpkgid], '*', MUST_EXIST);
+        unset($pkg->id);
+        $pkg->versionnum = (int)$DB->get_field_sql(
+            'SELECT MAX(versionnum) FROM {scormmakercmi5_pkg} WHERE scormmakercmi5id = ?',
+            [$this->instance->id]
+        ) + 1;
+        $pkg->smversion = $smversion;
+        return (int)$DB->insert_record('scormmakercmi5_pkg', $pkg);
+    }
+
+    /**
+     * Moves the statements of a version to a new package of that version, as a registration on it would store them.
+     *
+     * @param string $smversion Version.
+     */
+    private function move_to_new_package(string $smversion): void {
+        global $DB;
+        $pkgid = $this->add_package($smversion);
+        $where = ['scormmakercmi5id' => $this->instance->id, 'smversion' => $smversion];
+        $DB->set_field('scormmakercmi5_stmt', 'pkgid', $pkgid, $where);
     }
 
     /**

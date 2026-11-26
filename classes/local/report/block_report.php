@@ -66,7 +66,7 @@ final class block_report {
     }
 
     /**
-     * The WHERE of the selection (alias s).
+     * The WHERE of the selection (alias s): only the statements stored on a package of the version (audit B-1).
      *
      * @param string $column 's.scormmakercmi5id' or 's.regid'.
      * @param int $id Instance or registration id.
@@ -76,7 +76,7 @@ final class block_report {
      */
     private static function where(string $column, int $id, string $smversion, ?group_filter $filter): array {
         $sql = "{$column} = :scopeid AND s.smversion = :smversion AND s.smblock IS NOT NULL AND s.smprofile = 1
-                AND s.smprofilever = :profilever
+                AND s.smprofilever = :profilever AND " . rich_report::own_package_has_version('s') . "
                 AND ((s.smkind = :kindblock AND s.verb = :interacted) OR (s.smkind = :kinditem AND s.verb = :selected))";
         $params = ['scopeid' => $id, 'smversion' => $smversion, 'profilever' => self::PROFILE_VERSION,
             'kindblock' => self::KIND_BLOCK, 'interacted' => vocab::VERB_INTERACTED,

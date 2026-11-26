@@ -714,16 +714,45 @@ final class backup_restore_test extends \advanced_testcase {
     }
 
     /**
+     * An item definition whose version is not the version of its package (written before the ingestion kept only the
+     * version of the registration's package) is not restored; the others are (audit B-2).
+     */
+    public function test_itemdef_of_another_version_is_not_restored(): void {
+        global $DB;
+        $this->setup_scenario();
+        $old = $this->instance_row();
+        $this->add_itemdef((int)$old->currentpkgid, 'q9', 'outra-versao');
+
+        foreach ([false, true] as $userdata) {
+            $courseid = $this->backup_and_restore($this->course, $userdata);
+            $new = $this->restored_instance($courseid);
+            $rows = $DB->get_records_sql(
+                'SELECT d.id, d.smitem, d.smversion, p.smversion AS pkgversion
+                   FROM {scormmakercmi5_itemdef} d
+                   JOIN {scormmakercmi5_pkg} p ON p.id = d.pkgid
+                  WHERE p.scormmakercmi5id = ?',
+                [$new->id]
+            );
+            $this->assertNotContains('q9', array_column($rows, 'smitem'), 'user data: ' . (int)$userdata);
+            $this->assertContains('q2', array_column($rows, 'smitem'), 'user data: ' . (int)$userdata);
+            foreach ($rows as $row) {
+                $this->assertSame((string)$row->pkgversion, (string)$row->smversion);
+            }
+        }
+    }
+
+    /**
      * Adds an item definition to a package version.
      *
      * @param int $pkgid Version.
      * @param string $item Item id.
+     * @param string $smversion Version of the row (by default the version of the signed manifests of the scenario).
      */
-    private function add_itemdef(int $pkgid, string $item): void {
+    private function add_itemdef(int $pkgid, string $item, string $smversion = '2026-09-30T12:00:00Z#0a1b2c3d'): void {
         global $DB;
         $DB->insert_record('scormmakercmi5_itemdef', [
             'pkgid' => $pkgid,
-            'smversion' => '2026-09-30T12:00:00Z#0a1b2c3d',
+            'smversion' => $smversion,
             'smkind' => 'questao',
             'smitem' => $item,
             'objectid' => 'https://scormmaker.com.br/xapi/questao/' . $item,
