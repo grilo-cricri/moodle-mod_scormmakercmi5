@@ -351,7 +351,7 @@ final class statement_query {
      * Courses that may hold an activity the user can report on: a superset, narrowed only to spare the per-activity
      * checks of report_scope(). Course-level viewreports, or a role assigned / viewreports allowed in an activity context.
      *
-     *  int $userid User.
+     * @param int $userid User.
      * @return int[]|null Course ids; null = do not narrow (administrator, or too many to list).
      */
     private static function report_candidate_courses(int $userid): ?array {
