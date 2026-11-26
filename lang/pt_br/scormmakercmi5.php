@@ -480,6 +480,7 @@ $string['taskrecheckcurrentpackages'] = 'Reverificar os pacotes do SCORM Maker e
 $string['taskrecheckpackage'] = 'Reverificar os arquivos de um pacote do SCORM Maker';
 $string['taskrecomputesummarydurations'] = 'Recalcular o tempo dos resumos de bloco da análise de atividade';
 $string['taskrepairredactedimages'] = 'Reparar as imagens JPEG de pacotes assinados reescritas pelo removedor de EXIF antes da versão 0.2.0';
+$string['upgrade_externalaukept'] = 'Pacote cmi5 (SCORM Maker): as AUs fora do pacote continuam permitidas neste site, como antes desta atualização (configuração "Permitir AUs fora do pacote", allowexternalau). Sites novos a têm desligada. Desligue-a nas configurações do plugin se os pacotes deste site não precisam delas.';
 $string['upgrade_hmlkeyoff'] = 'Pacote cmi5 (SCORM Maker): a chave de produção do SCORM Maker agora vem embutida e a configuração "Aceitar a chave de teste do SCORM Maker" (accepthmlkey) foi desligada, porque nunca tinha sido alterada neste site. Pacotes assinados no ambiente de homologação do SCORM Maker deixam de contar como assinados, também nos relatórios de pacotes já importados. Se este site depende deles, ligue a configuração de novo nas configurações do plugin.';
 $string['verificationheading'] = 'Verificação do pacote: {$a}';
 $string['waiveau'] = 'Dispensar unidade atribuível';

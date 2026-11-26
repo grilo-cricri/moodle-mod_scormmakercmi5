@@ -7,7 +7,7 @@ aluno, guarda os dados num **LRS embutido** no próprio Moodle (nenhum LRS exter
 professor. Pacotes do SCORM Maker com assinatura Ed25519 válida ganham o selo "SCORM Maker verificado" e o **relatório
 rico**; os demais pacotes cmi5 ganham o **relatório básico**.
 
-Situação: estável (`0.4.0`).
+Situação: estável (`0.4.1`).
 
 ## Capturas de tela
 
@@ -153,8 +153,8 @@ no pacote) e `runtime.js` 66 de 66. Segurança: 22 de 22 cenários no Moodle 4.5
 
 ## Notas de segurança para administradores
 
-Duas propriedades são inerentes ao cmi5/xAPI e ao modo como o `mod_scorm` do próprio Moodle funciona; nenhuma é falha a
-corrigir, e vale conhecer as duas antes de deixar professores enviarem pacotes.
+Estas propriedades são inerentes ao cmi5/xAPI e ao modo como o `mod_scorm` do próprio Moodle funciona; nenhuma é falha a
+corrigir, e vale conhecer todas antes de deixar professores enviarem pacotes.
 
 - **A AU roda na mesma origem do Moodle, em um iframe sem `sandbox` ou, se a AU pedir, em janela própria.** Os dois
   casos são a mesma origem. Uma AU é uma página web do pacote que o professor enviou, servida por este site, então o script dela pode fazer, no navegador do aluno que a abre, o que qualquer script
@@ -166,6 +166,12 @@ corrigir, e vale conhecer as duas antes de deixar professores enviarem pacotes.
   "passed" inclusive). É assim que o cmi5/xAPI funciona com qualquer LMS e LRS que confie no navegador. Trate os
   resultados desta atividade como autodeclarados e não os use sozinhos como prova de uma avaliação de alto risco; use a
   atividade para aprendizagem e prática, ou confirme o que importa fora do pacote.
+- **O conteúdo do pacote roda com a sessão de quem o vê.** As páginas do pacote são servidas da origem do Moodle, então
+  quem pode substituir um pacote (`moodle/course:manageactivities`) pode rodar script na sessão de todo aluno e
+  professor que o abre. Trate essa capability como a de um autor de confiança, não como a de um uso casual.
+- **Os textos das questões no relatório rico vêm do conteúdo.** Os textos das questões, as alternativas e as respostas
+  corretas vêm do primeiro registro que o conteúdo enviou, não do pacote assinado (o relatório avisa). O token do aluno
+  fica no navegador, então os resultados autodeclarados acima valem também para o relatório rico.
 
 ## Documentação
 

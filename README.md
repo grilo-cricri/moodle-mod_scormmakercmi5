@@ -6,7 +6,7 @@ shows reports to the teacher. Packages exported by SCORM Maker with a valid Ed25
 "SCORM Maker verified" and also get a **rich report** (lessons visited, time per lesson, answer to each question);
 every other cmi5 package gets the **basic report**.
 
-Status: stable (`0.4.0`).
+Status: stable (`0.4.1`).
 
 *[Versão em português](README.pt_br.md)*
 
@@ -237,8 +237,8 @@ Signing keys and limits need `moodle/site:config`. Creating the activity through
 - The order of statements inside a batch is the order of arrival, not of their `timestamp`.
 - On MySQL/MariaDB (case- and accent-insensitive collation), State and Agent Profile ids that differ only by case or
   accent are the same document. PostgreSQL keeps them apart. Only the learner's own documents are affected.
-- The lesson and question names in the rich report come from the AU (the item definitions in its statements), so a
-  learner's course can name them. They are always shown escaped.
+- Question texts in the rich report come from the AU (its first record per question), and lesson names from the signed structure when the package has one, otherwise from the item definitions of the AU, so a
+  learner's course can still write them. They are always shown escaped.
 
 ## cmi5 conformance
 
@@ -301,7 +301,7 @@ deletion. In practice a batch takes milliseconds.
 
 ## Security notes for administrators
 
-Two properties are inherent to cmi5/xAPI and to how Moodle's own `mod_scorm` works; neither is a flaw to fix, and both
+These properties are inherent to cmi5/xAPI and to how Moodle's own `mod_scorm` works; none is a flaw to fix, and all
 are worth knowing before you let teachers upload packages.
 
 - **The AU runs in the same origin as Moodle, in an iframe without `sandbox`, or in its own window for an AU that asks
@@ -314,6 +314,12 @@ are worth knowing before you let teachers upload packages.
   "passed" included). That is how cmi5/xAPI works with any LMS and LRS that trusts the browser. Treat results of
   this activity as self-reported, and do not use them alone as proof for a high-stakes assessment; use the
   activity for learning and practice, or confirm what matters outside the package.
+- **Package content runs with the session of whoever views it.** The pages of a package are served from the origin of
+  Moodle, so whoever can replace a package (`moodle/course:manageactivities`) can run script in the session of every
+  learner and teacher who opens it. Treat that capability as a trusted author's, not a casual one.
+- **Question texts in the rich report come from the content.** The texts of the questions, the choices and the correct
+  answers are taken from the first record the content sent, not from the signed package (the report says so). The
+  learner token stays in the browser, so the self-reported results above also apply to the rich report.
 
 ## Support / License
 

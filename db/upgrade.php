@@ -207,8 +207,18 @@ function xmldb_scormmakercmi5_upgrade(int $oldversion): bool {
         // reaches new installs only; a stored 0 or 1 is left as it is.
         if (get_config('mod_scormmakercmi5', 'allowexternalau') === false) {
             set_config('allowexternalau', '1', 'mod_scormmakercmi5');
+            echo $OUTPUT->notification(
+                get_string('upgrade_externalaukept', 'mod_scormmakercmi5'),
+                \core\output\notification::NOTIFY_WARNING
+            );
         }
         upgrade_mod_savepoint(true, 2026110600, 'scormmakercmi5');
+    }
+
+    if ($oldversion < 2026112600) {
+        // Release 0.4.1 (MDL Shield review fixes): no schema or configuration change; the new version makes the sites
+        // purge their caches.
+        upgrade_mod_savepoint(true, 2026112600, 'scormmakercmi5');
     }
 
     return true;

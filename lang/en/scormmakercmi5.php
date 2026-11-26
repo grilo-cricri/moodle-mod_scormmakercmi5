@@ -480,6 +480,7 @@ $string['taskrecheckcurrentpackages'] = 'Recheck the SCORM Maker packages in use
 $string['taskrecheckpackage'] = 'Recheck the files of a SCORM Maker package';
 $string['taskrecomputesummarydurations'] = 'Recompute the time of the block summaries of the activity analysis';
 $string['taskrepairredactedimages'] = 'Repair the JPEG images of signed packages rewritten by the EXIF remover before version 0.2.0';
+$string['upgrade_externalaukept'] = 'cmi5 package (SCORM Maker): AUs outside the package stay allowed on this site, as before this upgrade (setting "Allow AUs outside the package", allowexternalau). New sites have it off. Turn it off in the plugin settings if the packages of this site do not need them.';
 $string['upgrade_hmlkeyoff'] = 'cmi5 package (SCORM Maker): the SCORM Maker production key is now embedded and the setting "Accept the SCORM Maker test key" (accepthmlkey) was turned off, because it had never been changed on this site. Packages signed in the SCORM Maker homologation environment no longer count as signed, also in the reports of packages already imported. If this site relies on them, turn the setting on again in the plugin settings.';
 $string['verificationheading'] = 'Package verification: {$a}';
 $string['waiveau'] = 'Waive assignable unit';

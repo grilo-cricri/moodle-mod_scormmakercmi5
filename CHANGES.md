@@ -2,6 +2,27 @@
 
 Source and issue tracker: <https://github.com/grilo-cricri/moodle-mod_scormmakercmi5>.
 
+## 0.4.1 (2026112600)
+
+Fixes for the findings of an external review (MDL Shield). No schema change; no new setting, capability or privacy data.
+
+- Security: the read-only reporting credential (`wstoken`) of the LRS is refused when the user it belongs to has an
+  authentication method that is disabled, as Moodle does for its own web service login; before, a disabled method was
+  not checked.
+- Security: the rich report no longer takes outside data as if it came from the package. Its version selector lists only
+  the versions of the packages of the activity (a version typed by the content no longer creates one), the item
+  definitions of the LRS are stored only for the version of the package of the registration, and the lesson names come
+  from the signed analysis structure of the package (the item definitions only fill the gaps). The report now says that
+  question texts, choices and correct answers come from the first record the content sent, not from the signed package
+  (activity and learner views).
+- Performance: opening the rich report reuses a full byte check younger than `recheckminhours` instead of hashing the
+  whole package at every opening; the signature and the file map are still checked every time.
+- Performance: the reporting credential narrows the candidate courses before checking each activity.
+- Changed: the upgrade shows a notice on sites where `allowexternalau` was kept on because it had never been saved
+  (AUs outside the package stay allowed, as before the upgrade; turn it off in the plugin settings if not needed).
+- Docs: the security notes now say that whoever can replace a package (`moodle/course:manageactivities`) runs script in
+  the session of the viewers, and where the question texts of the rich report come from.
+
 ## 0.4.0 (2026110600)
 
 Preparation for the Moodle Plugins Directory. Capability defaults and privacy metadata: unchanged (deleting a user account now also removes the user's module

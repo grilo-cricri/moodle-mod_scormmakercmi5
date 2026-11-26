@@ -54,7 +54,7 @@ final class upgrade_test extends \advanced_testcase {
         // The savepoints refuse to go below the installed version: pretend 0.1.0 is installed.
         set_config('version', 2026093007, 'mod_scormmakercmi5');
         $this->assertTrue(xmldb_scormmakercmi5_upgrade(2026093007));
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
         foreach (['smblock', 'smblocktype', 'smprofilever'] as $name) {
             $this->assertTrue($dbman->field_exists($stmt, $name), $name);
         }
@@ -100,7 +100,7 @@ final class upgrade_test extends \advanced_testcase {
             $this->assertTrue(xmldb_scormmakercmi5_upgrade(2026100101));
             $this->assertCount(1, \core\task\manager::get_adhoc_tasks($task), "run {$run}");
         }
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
     }
 
     /**
@@ -136,7 +136,7 @@ final class upgrade_test extends \advanced_testcase {
             $upgrade();
             $this->assertCount(1, \core\task\manager::get_adhoc_tasks($task), "run {$run}");
         }
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
     }
 
     /**
@@ -171,7 +171,7 @@ final class upgrade_test extends \advanced_testcase {
             $upgrade();
             $this->assertCount(1, \core\task\manager::get_adhoc_tasks($task), "run {$run}");
         }
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
     }
 
     /**
@@ -210,7 +210,7 @@ final class upgrade_test extends \advanced_testcase {
             $this->assertCount(1, \core\task\manager::get_adhoc_tasks($task), "run {$run}");
         }
         $this->assertSame('86400000', (string)$DB->get_field('scormmakercmi5_stmt', 'durationms', ['id' => $summary]));
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
     }
 
     /**
@@ -234,7 +234,7 @@ final class upgrade_test extends \advanced_testcase {
             $this->assertTrue($dbman->field_exists($table, 'auorigin'), "run {$run}");
             $this->assertTrue($dbman->index_exists($table, $index), "run {$run}");
         }
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
         $column = $DB->get_columns('scormmakercmi5_au')['auorigin'];
         $this->assertSame(255, (int)$column->max_length);
         $this->assertFalse((bool)$column->not_null);
@@ -292,7 +292,7 @@ final class upgrade_test extends \advanced_testcase {
         $rows = $DB->count_records('config_log', $where);
         $this->assertSame('', $upgrade());
         $this->assertSame($rows, $DB->count_records('config_log', $where));
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
 
         // Value 1 with no log at all (log cleaned up): no sign of a change, off.
         $scenario('1', []);
@@ -322,25 +322,26 @@ final class upgrade_test extends \advanced_testcase {
     public function test_upgrade_keeps_allowexternalau_on_where_never_saved(): void {
         $this->resetAfterTest();
         $this->setAdminUser();
-        $upgrade = function (): void {
+        $upgrade = function (): string {
             set_config('version', 2026100501, 'mod_scormmakercmi5');
             ob_start();
             $this->assertTrue(xmldb_scormmakercmi5_upgrade(2026100501));
-            ob_end_clean();
+            return ob_get_clean();
         };
+        $notice = get_string('upgrade_externalaukept', 'mod_scormmakercmi5');
 
-        // No row (0.3.x never saved it, and read that as on): stays on.
+        // No row (0.3.x never saved it, and read that as on): stays on, and the administrator is told.
         unset_config('allowexternalau', 'mod_scormmakercmi5');
-        $upgrade();
+        $this->assertStringContainsString($notice, $upgrade());
         $this->assertSame('1', get_config('mod_scormmakercmi5', 'allowexternalau'));
         $this->assertTrue(\mod_scormmakercmi5\local\package\importer::external_au_allowed());
 
-        // An administrator turned it off: kept off. Turned on: kept on.
+        // An administrator turned it off: kept off. Turned on: kept on. No notice either time.
         set_config('allowexternalau', '0', 'mod_scormmakercmi5');
-        $upgrade();
+        $this->assertStringNotContainsString($notice, $upgrade());
         $this->assertSame('0', get_config('mod_scormmakercmi5', 'allowexternalau'));
         set_config('allowexternalau', '1', 'mod_scormmakercmi5');
-        $upgrade();
+        $this->assertStringNotContainsString($notice, $upgrade());
         $this->assertSame('1', get_config('mod_scormmakercmi5', 'allowexternalau'));
     }
 
@@ -365,21 +366,21 @@ final class upgrade_test extends \advanced_testcase {
         $upgrade();
         $this->assertSame('1', get_config('mod_scormmakercmi5', 'allowexternalau'));
         $this->assertSame('1', get_config('mod_scormmakercmi5', 'accepthmlkey'));
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
 
         set_config('allowexternalau', '0', 'mod_scormmakercmi5');
         $upgrade();
         $this->assertSame('0', get_config('mod_scormmakercmi5', 'allowexternalau'));
-        $this->assertSame('2026110600', get_config('mod_scormmakercmi5', 'version'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
     }
 
     /**
-     * The release is 0.4.0 and the version is the last savepoint.
+     * The release is 0.4.1 and the version is the last savepoint.
      */
     public function test_version(): void {
         $plugin = new \stdClass();
         require(\core_component::get_component_directory('mod_scormmakercmi5') . '/version.php');
-        $this->assertSame('0.4.0', $plugin->release);
-        $this->assertSame(2026110600, $plugin->version);
+        $this->assertSame('0.4.1', $plugin->release);
+        $this->assertSame(2026112600, $plugin->version);
     }
 }
