@@ -128,8 +128,8 @@ Each limit must be a whole number greater than zero with at most 9 digits.
 | `sessiontimeout` (Session timeout, seconds) | Inactivity after which a session is abandoned and its token expires (hourly task). | 28800 (8 h) |
 | `maxentries` (Files per package) | Largest number of entries in a package zip; larger is refused. | 20000 |
 | `maxunzippedmb` (Uncompressed package size, MB) | Largest uncompressed package (zip-bomb guard); larger is refused. | 1024 |
-| `recheckmaxmb` (Immediate recheck size, MB) | Packages up to this size are fully checked, in memory, when the rich report opens; larger ones, and the recorded byte check of every package, run in the background (queued by the daily task `recheck_current_packages`). | 100 |
-| `recheckminhours` (Background recheck interval, hours) | A larger package is queued for a background recheck at most once in this time; opening the rich report meanwhile reuses the last full recheck. | 24 |
+| `recheckmaxmb` (Immediate recheck size, MB) | Packages up to this size have all their files hashed, in memory, when the rich report opens, unless a full check younger than `recheckminhours` exists (then its result is reused). Larger ones, and the recorded byte check of every package, run in the background (queued by the daily task `recheck_current_packages`). The signature and the file map are checked at every opening, whatever the size. | 100 |
+| `recheckminhours` (Background recheck interval, hours) | How long a full check of the files is reused: within this time, opening the rich report hashes no file of any package, and a larger package is queued for a background check at most once. | 24 |
 | `requireprefsread` (Require reading learner preferences) | The AU must read the learner preferences before `initialized`, as the cmi5 reference LMS requires. Turn off only for third-party content that does not read them. | on |
 | `allowexternalau` (Allow AUs outside the package) | A package may point an AU to an `https` address outside Moodle; that site gets the user id, the registration and a token to read and write the learner's statements, State and Agent Profile. Off: such packages are refused when imported or replaced, such AUs are restored disabled (restore, course import, copy, duplicate; the restore logs a warning), and the AUs outside the package already on the site no longer launch (the learner gets a readable message). Learners see a notice that the activity is hosted outside Moodle. Off by default (opt-in): turning it on sends learner data to the external site. | off |
 | `trustedkeys` (Additional trusted keys) | One `kid=base64 public key` per line (Ed25519, 32 bytes). Invalid lines are refused when saving. | empty |
@@ -237,8 +237,9 @@ Signing keys and limits need `moodle/site:config`. Creating the activity through
 - The order of statements inside a batch is the order of arrival, not of their `timestamp`.
 - On MySQL/MariaDB (case- and accent-insensitive collation), State and Agent Profile ids that differ only by case or
   accent are the same document. PostgreSQL keeps them apart. Only the learner's own documents are affected.
-- Question texts in the rich report come from the AU (its first record per question), and lesson names from the signed structure when the package has one, otherwise from the item definitions of the AU, so a
-  learner's course can still write them. They are always shown escaped.
+- Question texts in the rich report come from the AU (its first record per question), and lesson names from the
+  signed structure when the package has one, otherwise from the item definitions of the AU, so a learner's course can
+  still write them. They are always shown escaped.
 
 ## cmi5 conformance
 

@@ -73,6 +73,10 @@ tabela completa, com os padrões, está na seção "Configuration" do [README em
 - Limites do LRS (tamanho do pedido, statements por pedido, tamanho do statement, statements por registration, tamanho
   do State, quantidade de documentos de State por registration — `maxstatedocs`, padrão 100) e limites do pacote (arquivos, tamanho descompactado), todos números inteiros maiores que zero.
 - `sessiontimeout`: inatividade após a qual a sessão é abandonada (tarefa horária).
+- `recheckmaxmb` e `recheckminhours`: pacotes até `recheckmaxmb` têm o hash de todos os arquivos recalculado ao abrir o
+  relatório rico, a menos que exista uma verificação completa mais recente que `recheckminhours` (o resultado dela
+  é reaproveitado); os maiores são verificados em segundo plano. A assinatura e o mapa de arquivos são verificados a
+  cada abertura, qualquer que seja o tamanho.
 - `requireprefsread`: exige que a AU leia as preferências do aluno antes de `initialized`.
 - `allowexternalau` (**desligada por padrão**, ligar é uma decisão do administrador): aceita pacote com AU hospedada fora
   do Moodle (endereço `https`). Ligada, o host externo recebe o actor do aluno (URL do site e id de usuário), a
@@ -143,6 +147,9 @@ Pacote **não assinado**, ou com assinatura **inválida**, segue o removedor de 
 - Nomes de arquivo com `& < > " | ' :` ou crase, absolutos, com `..`, `./` ou `//` são recusados.
 - Falhas dentro do `config.php` (banco fora do ar, manutenção) respondem HTML, e a AU só vê um status diferente de 2xx.
 - O App do Moodle (mobile) não é suportado.
+- Os textos das questões no relatório rico vêm da AU (o primeiro registro de cada questão), e os nomes das lições
+  vêm da estrutura assinada quando o pacote tem uma, senão das definições de item da AU, então o curso de um aluno
+  ainda pode escrevê-los. São sempre exibidos escapados.
 
 ## Conformidade cmi5
 
