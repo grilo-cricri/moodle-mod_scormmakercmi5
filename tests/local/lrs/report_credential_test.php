@@ -229,6 +229,68 @@ final class report_credential_test extends \advanced_testcase {
     }
 
     /**
+     * A user the reporting service lets in, with a token.
+     *
+     * @param \stdClass $user User.
+     * @return string Token.
+     */
+    private function service_token_for(\stdClass $user): string {
+        global $DB;
+        $DB->insert_record('external_services_users', (object)[
+            'externalserviceid' => $this->service->id, 'userid' => $user->id, 'timecreated' => time(),
+        ]);
+        return $this->token_for((int)$user->id);
+    }
+
+    /**
+     * Teacher of A, student of B: the scope holds A and not B.
+     */
+    public function test_report_scope_skips_courses_without_capability(): void {
+        global $DB;
+        $courseb = (int)$DB->get_field('scormmakercmi5', 'course', ['id' => $this->regb->scormmakercmi5id], MUST_EXIST);
+        $this->getDataGenerator()->enrol_user($this->teacher->id, $courseb, 'student');
+        $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements')));
+    }
+
+    /**
+     * A role assigned only in the module context keeps the activity in the scope.
+     */
+    public function test_report_scope_keeps_module_level_grant(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_user();
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        role_assign($roleid, $user->id, \context_module::instance($this->instance->cmid)->id);
+        $token = $this->service_token_for($user);
+        $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements', [], $token)));
+    }
+
+    /**
+     * A viewreports override in the module context for a course-level role keeps the activity in the scope.
+     */
+    public function test_report_scope_keeps_module_level_override(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $token = $this->service_token_for($user);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements', [], $token)));
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        $contexta = \context_module::instance($this->instance->cmid);
+        assign_capability('mod/scormmakercmi5:viewreports', CAP_ALLOW, $roleid, $contexta->id, true);
+        $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements', [], $token)));
+    }
+
+    /**
+     * An administrator sees every activity.
+     */
+    public function test_report_scope_admin_sees_all(): void {
+        $token = $this->service_token_for(get_admin());
+        $registrations = $this->registrations($this->call('GET', 'statements', [], $token));
+        $expected = [$this->rega->registration, $this->regb->registration];
+        sort($registrations);
+        sort($expected);
+        $this->assertSame($expected, $registrations);
+    }
+
+    /**
      * The service disabled, or web services disabled on the site → 401.
      */
     public function test_disabled(): void {

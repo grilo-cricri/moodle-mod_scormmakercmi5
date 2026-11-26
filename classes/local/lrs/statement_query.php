@@ -309,6 +309,16 @@ final class statement_query {
         if ($instanceid !== null) {
             $sql .= ' AND cm.instance = :instance';
             $params['instance'] = $instanceid;
+        } else {
+            $courses = self::report_candidate_courses($userid);
+            if ($courses === []) {
+                return [];
+            }
+            if ($courses !== null) {
+                [$insql, $inparams] = $DB->get_in_or_equal($courses, SQL_PARAMS_NAMED, 'rcrs');
+                $sql .= " AND cm.course {$insql}";
+                $params += $inparams;
+            }
         }
         $scope = [];
         $recordset = $DB->get_recordset_sql($sql, $params);
@@ -335,6 +345,42 @@ final class statement_query {
         }
         $recordset->close();
         return $scope;
+    }
+
+    /**
+     * Courses that may hold an activity the user can report on: a superset, narrowed only to spare the per-activity
+     * checks of report_scope(). Course-level viewreports, or a role assigned / viewreports allowed in an activity context.
+     *
+     *  int $userid User.
+     * @return int[]|null Course ids; null = do not narrow (administrator, or too many to list).
+     */
+    private static function report_candidate_courses(int $userid): ?array {
+        global $DB;
+        if (is_siteadmin($userid)) {
+            return null;
+        }
+        $capability = 'mod/scormmakercmi5:viewreports';
+        // The result is a list of course records (not keyed by course id).
+        $courses = array_column(get_user_capability_course($capability, $userid, true, '', '', 0) ?: [], 'id');
+        $sql = "SELECT cm.course
+                  FROM {course_modules} cm
+                  JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+                  JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :level
+                 WHERE cm.deletioninprogress = 0
+                   AND (EXISTS (SELECT 1 FROM {role_assignments} ra
+                                 WHERE ra.contextid = ctx.id AND ra.userid = :userid)
+                        OR EXISTS (SELECT 1 FROM {role_capabilities} rc
+                                    WHERE rc.contextid = ctx.id AND rc.capability = :capability
+                                          AND rc.permission = :allow))";
+        $params = [
+            'modname' => 'scormmakercmi5', 'level' => CONTEXT_MODULE, 'userid' => $userid,
+            'capability' => $capability, 'allow' => CAP_ALLOW,
+        ];
+        foreach ($DB->get_fieldset_sql($sql, $params) as $course) {
+            $courses[] = (int)$course;
+        }
+        $courses = array_values(array_unique(array_map('intval', $courses)));
+        return count($courses) > 1000 ? null : $courses;
     }
 
     /**
