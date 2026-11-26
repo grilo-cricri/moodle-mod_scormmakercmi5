@@ -375,6 +375,47 @@ final class upgrade_test extends \advanced_testcase {
     }
 
     /**
+     * The step 2026112600 tells the administrator of a 0.4.0 site that allowexternalau is still on (the step 2026110600
+     * kept it on silently there) when no administrator ever saved it (no config_log row); a site going 0.3.x → 0.4.1
+     * sees the notice once, from the step 2026110600 only (audit I-1).
+     */
+    public function test_upgrade_from_040_tells_that_allowexternalau_was_kept(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $where = ['plugin' => 'mod_scormmakercmi5', 'name' => 'allowexternalau'];
+        $upgrade = function (int $from): string {
+            set_config('version', $from, 'mod_scormmakercmi5');
+            ob_start();
+            $this->assertTrue(xmldb_scormmakercmi5_upgrade($from));
+            // Text only: the renderer of the CLI and the one of the web upgrade wrap and escape it differently.
+            return html_entity_decode(strip_tags((string)ob_get_clean()), ENT_QUOTES);
+        };
+        $notice = get_string('upgrade_externalaukept', 'mod_scormmakercmi5');
+
+        // 0.4.0 stored 1 without a log row: never saved by an administrator, the notice.
+        $DB->delete_records('config_log', $where);
+        set_config('allowexternalau', '1', 'mod_scormmakercmi5');
+        $this->assertSame(1, substr_count($upgrade(2026110600), $notice));
+        $this->assertSame('1', get_config('mod_scormmakercmi5', 'allowexternalau'));
+        $this->assertSame('2026112600', get_config('mod_scormmakercmi5', 'version'));
+
+        // An administrator saved it (a config_log row): no notice.
+        add_to_config_log('allowexternalau', '1', '1', 'mod_scormmakercmi5');
+        $this->assertStringNotContainsString($notice, $upgrade(2026110600));
+
+        // Stored 0 and never saved: off, nothing to tell.
+        $DB->delete_records('config_log', $where);
+        set_config('allowexternalau', '0', 'mod_scormmakercmi5');
+        $this->assertStringNotContainsString($notice, $upgrade(2026110600));
+
+        // 0.3.x with no stored value: on, and the notice exactly once.
+        unset_config('allowexternalau', 'mod_scormmakercmi5');
+        $this->assertSame(1, substr_count($upgrade(2026100501), $notice));
+        $this->assertSame('1', get_config('mod_scormmakercmi5', 'allowexternalau'));
+    }
+
+    /**
      * The release is 0.4.1 and the version is the last savepoint.
      */
     public function test_version(): void {

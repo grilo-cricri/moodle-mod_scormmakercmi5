@@ -18,8 +18,17 @@ Fixes for the findings of an external review (MDL Shield). No schema change; no 
 - Performance: opening the rich report reuses a full byte check younger than `recheckminhours` instead of hashing the
   whole package at every opening; the signature and the file map are still checked every time.
 - Performance: the reporting credential narrows the candidate courses before checking each activity.
-- Changed: the upgrade shows a notice on sites where `allowexternalau` was kept on because it had never been saved
-  (AUs outside the package stay allowed, as before the upgrade; turn it off in the plugin settings if not needed).
+- Changed: the upgrade tells the administrator when `allowexternalau` stays on only because no administrator ever saved
+  it (AUs outside the package stay allowed, as before the upgrade; turn it off in the plugin settings if not needed).
+  Who sees the notice: a site upgrading from 0.3.x with no stored value sees it once (from the 0.4.0 step); a site
+  already on 0.4.0 sees it when the stored value is on and the configuration changes log has no entry for the setting
+  (the 0.4.0 step had kept it on without a notice). A site where an administrator saved the setting sees nothing.
+- Security: the rich report and the block report count a statement for a package version only when the package it is
+  stored on (the package of its registration) has that version, and read item definitions only from a package of their
+  version. A learner could add statements, or names in item definitions, to another version of the activity by
+  declaring it; the player of SCORM Maker always sends the version of its own package, so legitimate data is
+  unchanged. Rows already stored are kept; a restore leaves out item definitions whose version is not the version of
+  their package.
 - Docs: the security notes now say that whoever can replace a package (`moodle/course:manageactivities`) runs script in
   the session of the viewers, and where the question texts of the rich report come from.
 

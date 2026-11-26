@@ -217,7 +217,18 @@ function xmldb_scormmakercmi5_upgrade(int $oldversion): bool {
 
     if ($oldversion < 2026112600) {
         // Release 0.4.1 (MDL Shield review fixes): no schema or configuration change; the new version makes the sites
-        // purge their caches.
+        // purge their caches. A site that already ran the step 2026110600 (0.4.0) had allowexternalau kept on there
+        // without a word when the value was missing: tell its administrator now, while no administrator ever saved
+        // the setting (no config_log row). A site coming from 0.3.x was told by the step 2026110600 just above.
+        $externalaukept = $oldversion >= 2026110600
+            && get_config('mod_scormmakercmi5', 'allowexternalau') === '1'
+            && !$DB->record_exists('config_log', ['plugin' => 'mod_scormmakercmi5', 'name' => 'allowexternalau']);
+        if ($externalaukept) {
+            echo $OUTPUT->notification(
+                get_string('upgrade_externalaukept', 'mod_scormmakercmi5'),
+                \core\output\notification::NOTIFY_WARNING
+            );
+        }
         upgrade_mod_savepoint(true, 2026112600, 'scormmakercmi5');
     }
 
