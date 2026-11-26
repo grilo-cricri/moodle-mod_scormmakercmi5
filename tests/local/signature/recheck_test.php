@@ -274,6 +274,62 @@ final class recheck_test extends \advanced_testcase {
     }
 
     /**
+     * Finding 3 (0.4.1): the read-only evaluation reuses a full byte check recorded less than recheckminhours ago,
+     * even for a package that fits in the synchronous limit.
+     */
+    public function test_evaluate_reuses_recent_full_check(): void {
+        global $DB;
+        $pkg = $this->create_signed_package();
+        $this->recheck($pkg, PHP_INT_MAX);
+        $this->tamper_filedir($this->content_file($pkg, 'css/estilo.css'), 'body { color: red; }');
+        $result = verifier::evaluate($pkg, keyring::from_config());
+        $this->assertSame(verification_result::STATUS_VERIFIED, $result->status);
+        $this->assertEquals(
+            $DB->get_field('scormmakercmi5_pkg', 'timefullrecheck', ['id' => $pkg->id]),
+            $result->timefullcheck
+        );
+        $this->assertEquals(self::NOW, $result->timefullcheck);
+    }
+
+    /**
+     * An old full check (beyond recheckminhours) is hashed again by the evaluation.
+     */
+    public function test_evaluate_hashes_when_full_check_is_old(): void {
+        $pkg = $this->create_signed_package();
+        set_config('recheckminhours', 24, 'mod_scormmakercmi5');
+        $this->recheck($pkg, PHP_INT_MAX);
+        $this->tamper_filedir($this->content_file($pkg, 'css/estilo.css'), 'body { color: red; }');
+        \core\di::get(\core\clock::class)->bump(24 * 3600);
+        $result = verifier::evaluate($pkg, keyring::from_config());
+        $this->assertSame(verification_result::STATUS_INVALID, $result->status);
+        $this->assertSame('filechanged', $result->reason);
+    }
+
+    /**
+     * A package never fully checked since the import (timefullrecheck = 0) is hashed by the evaluation.
+     */
+    public function test_evaluate_hashes_when_never_fully_checked(): void {
+        $pkg = $this->create_signed_package();
+        $this->tamper_filedir($this->content_file($pkg, 'css/estilo.css'), 'body { color: red; }');
+        $result = verifier::evaluate($pkg, keyring::from_config());
+        $this->assertSame(verification_result::STATUS_INVALID, $result->status);
+        $this->assertSame('filechanged', $result->reason);
+    }
+
+    /**
+     * A recent full check recorded as invalid is reported with its recorded reason, without hashing.
+     */
+    public function test_evaluate_reports_recorded_byte_failure(): void {
+        $pkg = $this->create_signed_package();
+        $this->tamper_filedir($this->content_file($pkg, 'css/estilo.css'), 'body { color: red; }');
+        $this->recheck($pkg, PHP_INT_MAX);
+        $result = verifier::evaluate($pkg, keyring::from_config());
+        $this->assertSame(verification_result::STATUS_INVALID, $result->status);
+        $this->assertSame('filechanged', $result->reason);
+        $this->assertEquals(self::NOW, $result->timefullcheck);
+    }
+
+    /**
      * evaluate() is the read-only recheck behind the report: same verdict as recheck(), yet it writes nothing to the
      * package row and queues nothing, so opening a report (a GET) changes no state.
      */

@@ -20,8 +20,9 @@
  * statements of one learner (mode=statements) and the rich report of a SCORM Maker package (mode=rich, per activity
  * or per learner with userid, per package version). The groups of the activity apply to every mode.
  *
- * mode=rich checks the signature and the stored files at every opening (verifier::evaluate, design §5.4, R2.4), without
- * writing anything: the verdict is recorded by the scheduled task recheck_current_packages. Anything but "verified"
+ * mode=rich checks the signature and the file map at every opening (verifier::evaluate, design §5.4, R2.4), without
+ * writing anything; the bytes of the stored files are hashed again only when the last full check is older than
+ * recheckminhours: the verdict is recorded by the scheduled task recheck_current_packages. Anything but "verified"
  * shows the basic report with the reason (no data is touched).
  * Under the rich report comes the activity inside the lessons (subproject D, design §8.3): only for a package
  * verified at this opening with an analysis structure (block_report::structure), else "unavailable"; per learner

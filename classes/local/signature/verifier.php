@@ -197,17 +197,18 @@ final class verifier {
         }
         $mapok = $manifest !== null && $mapreason === null;
 
-        $hashed = $mapok && $full;
+        // A byte check recorded less than recheckminhours ago is reused: a package is not hashed again on every opening
+        // of the report (final review #38, 0.4.1 finding 3). The import alone does not count, so the first opening
+        // after it hashes (or, for a large package, queues). Only the read-only evaluation reuses it for a package that
+        // fits in $maxbytes: the persisting recheck (tasks, restore) always hashes what fits.
+        $recent = $seenfull > 0 && $now - $seenfull < limits::recheck_min_interval_seconds();
+        $hashed = $mapok && $full && ($persist || !$recent);
         if ($hashed) {
             $bytereason = self::recheck_bytes($files, $pkgfiles);
             $lastfull = $now;
         } else {
             $bytereason = $pkg->fullrecheckstatus === $invalid ? ((string)$pkg->fullrecheckreason ?: 'filechanged') : null;
             $lastfull = $seenfull ?: (int)$pkg->timecreated;
-            // A byte check recorded less than recheckminhours ago is reused: a large package is not hashed again on
-            // every opening of the report (final review #38). The import alone does not count, so the first opening
-            // after it queues one.
-            $recent = $seenfull > 0 && $now - $seenfull < limits::recheck_min_interval_seconds();
             if ($persist && $mapok && !$recent) {
                 $task = new recheck_package();
                 $task->set_custom_data((object)['pkgid' => (int)$pkg->id]);
