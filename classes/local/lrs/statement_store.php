@@ -867,6 +867,11 @@ final class statement_store {
      * (inside the transaction it would abort the batch on PostgreSQL). Derived data: the next statement with the
      * definition fills a row lost here.
      *
+     * Only the definitions of statements of the version of the registration's package (pkg.smversion, the version of
+     * its signed manifest, which the player of SCORM Maker sends) are kept: the version is sent by the content, and a
+     * learner must not set the labels the teacher reads for another version (finding 1). A package without a version
+     * keeps none. The statements themselves are stored whatever their version.
+     *
      * @param array $itemdefs Candidates from write().
      * @param int $pkgid Package version of the registration.
      */
@@ -875,14 +880,22 @@ final class statement_store {
         if (!$itemdefs) {
             return;
         }
+        // Once per batch.
+        $pkgversion = $DB->get_field('scormmakercmi5_pkg', 'smversion', ['id' => $pkgid]);
+        if ($pkgversion === false || $pkgversion === null) {
+            return;
+        }
+        $itemdefs = array_filter($itemdefs, static fn(array $def): bool => (string)$def[0] === (string)$pkgversion);
+        if (!$itemdefs) {
+            return;
+        }
         $keyof = static fn(string $version, string $kind, string $item): string => json_encode([$version, $kind, $item]);
         // One query for the items of the batch that already exist.
-        [$insql, $params] = $DB->get_in_or_equal(array_unique(array_column($itemdefs, 0)), SQL_PARAMS_NAMED);
         $done = [];
         $rs = $DB->get_recordset_select(
             'scormmakercmi5_itemdef',
-            "pkgid = :pkgid AND smversion {$insql}",
-            $params + ['pkgid' => $pkgid],
+            'pkgid = :pkgid AND smversion = :smversion',
+            ['pkgid' => $pkgid, 'smversion' => (string)$pkgversion],
             '',
             'id, smversion, smkind, smitem'
         );

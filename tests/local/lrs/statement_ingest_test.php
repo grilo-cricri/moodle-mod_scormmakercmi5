@@ -811,6 +811,7 @@ final class statement_ingest_test extends \advanced_testcase {
      */
     public function test_sm_profile_too_wide(): void {
         global $DB;
+        $this->set_package_version(str_repeat('v', 64));
         $this->post([$this->defined(vocab::VERB_INITIALIZED)]);
         $wideversion = $this->sm(self::ADL . 'experienced', 'licao/l1', str_repeat('v', 65));
         $wideversion['object']['definition'] = ['name' => ['pt-BR' => 'Lição 1']];
@@ -1259,6 +1260,7 @@ final class statement_ingest_test extends \advanced_testcase {
      */
     public function test_itemdef_first_wins(): void {
         global $DB;
+        $this->set_package_version('3');
         $this->post([$this->defined(vocab::VERB_INITIALIZED)]);
         $definition = [
             'type' => 'http://adlnet.gov/expapi/activities/cmi.interaction',
@@ -1291,12 +1293,61 @@ final class statement_ingest_test extends \advanced_testcase {
         $this->assertSame(['pt-BR' => 'Questão 1'], json_decode($def->name, true));
         $this->assertSame($definition, json_decode($def->definition, true));
         $this->assertEquals(self::NOW * 1000, $def->firstseenms);
+    }
 
-        // Another package version is another item.
-        $v4 = $this->sm(self::ADL . 'answered', 'questao/q1', '4');
-        $v4['object']['definition'] = $definition;
-        $this->assert_response(200, $this->post([$v4]));
-        $this->assertSame(2, $DB->count_records('scormmakercmi5_itemdef'));
+    /**
+     * The definition of a statement whose package version is not the one of the registration's package is not kept
+     * (finding 1: a learner must not set the labels of another version); the statement itself is stored as usual.
+     * A package without a version keeps no definition at all.
+     */
+    public function test_itemdef_ignores_statement_of_other_version(): void {
+        global $DB;
+        $this->set_package_version('3');
+        $this->post([$this->defined(vocab::VERB_INITIALIZED)]);
+        $other = $this->sm(self::ADL . 'experienced', 'licao/l1', '9999');
+        $other['object']['definition'] = ['name' => ['pt-BR' => 'X falso']];
+        $this->assert_response(200, $this->post([$other]));
+        $row = $DB->get_record('scormmakercmi5_stmt', ['statementid' => $other['id']], '*', MUST_EXIST);
+        $this->assertSame('9999', $row->smversion);
+        $this->assertSame('l1', $row->smitem);
+        $this->assertSame(0, $DB->count_records('scormmakercmi5_itemdef'));
+
+        $this->set_package_version(null);
+        $same = $this->sm(self::ADL . 'experienced', 'licao/l1');
+        $same['object']['definition'] = ['name' => ['pt-BR' => 'Lição 1']];
+        $this->assert_response(200, $this->post([$same]));
+        $this->assertTrue($DB->record_exists('scormmakercmi5_stmt', ['statementid' => $same['id']]));
+        $this->assertSame(0, $DB->count_records('scormmakercmi5_itemdef'));
+    }
+
+    /**
+     * The definition of a statement of the version of the registration's package is kept (the player of SCORM Maker
+     * sends the version of the signed manifest), also next to statements of another version in the same batch.
+     */
+    public function test_itemdef_stored_for_package_version(): void {
+        global $DB;
+        $this->set_package_version('3');
+        $this->post([$this->defined(vocab::VERB_INITIALIZED)]);
+        $other = $this->sm(self::ADL . 'experienced', 'licao/l1', '4');
+        $other['object']['definition'] = ['name' => ['pt-BR' => 'X falso']];
+        $same = $this->sm(self::ADL . 'experienced', 'licao/l1');
+        $same['object']['definition'] = ['name' => ['pt-BR' => 'Lição 1']];
+        $this->assert_response(200, $this->post([$other, $same]));
+        $defs = $DB->get_records('scormmakercmi5_itemdef');
+        $this->assertCount(1, $defs);
+        $def = reset($defs);
+        $this->assertSame(['3', 'licao', 'l1'], [$def->smversion, $def->smkind, $def->smitem]);
+        $this->assertSame(['pt-BR' => 'Lição 1'], json_decode($def->name, true));
+    }
+
+    /**
+     * Sets the version of the signed manifest of the registration's package.
+     *
+     * @param string|null $smversion Version (null: a package without one).
+     */
+    private function set_package_version(?string $smversion): void {
+        global $DB;
+        $DB->set_field('scormmakercmi5_pkg', 'smversion', $smversion, ['id' => $this->reg()->pkgid]);
     }
 
     /**
