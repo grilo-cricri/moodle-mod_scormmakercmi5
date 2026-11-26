@@ -152,7 +152,11 @@ final class auth {
             }
         }
         $user = $DB->get_record('user', ['id' => $record->userid]);
-        if (!$user || !empty($user->deleted) || empty($user->confirmed) || !empty($user->suspended) || $user->auth === 'nologin') {
+        // Core (\core_auth\validate_user) refuses the external login of a user whose auth method is disabled.
+        if (
+            !$user || !empty($user->deleted) || empty($user->confirmed) || !empty($user->suspended)
+            || $user->auth === 'nologin' || !is_enabled_auth($user->auth)
+        ) {
             throw self::report_refused('user_not_active', $record);
         }
         $plugin = get_auth_plugin($user->auth);

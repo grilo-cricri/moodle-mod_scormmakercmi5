@@ -275,6 +275,18 @@ final class report_credential_test extends \advanced_testcase {
     }
 
     /**
+     * A user whose authentication method is not enabled is refused, as core refuses an external login.
+     */
+    public function test_report_credential_refuses_disabled_auth_method(): void {
+        global $DB;
+        set_config('auth', 'manual');
+        $DB->set_field('user', 'auth', 'email', ['id' => $this->teacher->id]);
+        $this->assert_unauthorized($this->call('GET', 'statements'));
+        set_config('auth', 'email');
+        $this->assertSame(200, $this->call('GET', 'statements')->status);
+    }
+
+    /**
      * An unknown token, an embedded token, a token of another service, or a malformed credential → 401.
      */
     public function test_bad_tokens(): void {
