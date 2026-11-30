@@ -25,7 +25,8 @@ use mod_scormmakercmi5\local\runtime\actor;
  * Two callers. The AU, with its session token, reads only the statements of its own registration and AU (its actor,
  * its registration, its activity): a statementId outside that is 404, an agent or registration parameter of someone
  * else is 403. The reporting credential (auth::report_user_from_request) reads the statements of the instances where
- * its user has mod/scormmakercmi5:viewreports in the module context, and in separate groups only of the learners of the
+ * its user has mod/scormmakercmi5:viewreports in the module context and can still enter the course and see the
+ * activity (active enrolment or moodle/course:view; uservisible), and in separate groups only of the learners of the
  * user's groups unless they have moodle/site:accessallgroups — the filter is in the query, so a page never
  * holds a statement the user may not see. Neither ever writes a statement.
  *
@@ -291,6 +292,11 @@ final class statement_query {
     /**
      * What a user may read of each instance where they have mod/scormmakercmi5:viewreports in the module context.
      *
+     * The user must also still be able to enter the course (an active enrolment, moodle/course:view or guest access,
+     * as can_access_course() decides) and the activity must be visible to them (cm_info::uservisible), like
+     * access_check::user_can_launch() and core's external_api::validate_context(). A suspended or ended enrolment
+     * therefore stops the reading without the token being revoked.
+     *
      * Like the reports of the activity (basic_table::restrict_groups): in separate groups, without
      * moodle/site:accessallgroups, only the learners who share a group with the user (the allowed groups of the
      * activity, grouping included); an instance where the user has no group is left out altogether.
@@ -324,6 +330,7 @@ final class statement_query {
             }
         }
         $scope = [];
+        $courseaccess = [];
         $recordset = $DB->get_recordset_sql($sql, $params);
         foreach ($recordset as $row) {
             \core\context_helper::preload_from_record($row);
@@ -331,8 +338,15 @@ final class statement_query {
             if (!has_capability('mod/scormmakercmi5:viewreports', $context, $userid)) {
                 continue;
             }
-            $cm = get_fast_modinfo((int)$row->course, $userid)->instances['scormmakercmi5'][(int)$row->instance] ?? null;
-            if (!$cm) {
+            $modinfo = get_fast_modinfo((int)$row->course, $userid);
+            $cm = $modinfo->instances['scormmakercmi5'][(int)$row->instance] ?? null;
+            // The same rule as core's validate_context() and access_check::user_can_launch(): the user must still be
+            // able to enter the course and see the activity. The course check is memoised per course.
+            if (!$cm || !$cm->uservisible) {
+                continue;
+            }
+            $courseaccess[(int)$row->course] ??= can_access_course($modinfo->get_course(), $userid, '', true);
+            if (!$courseaccess[(int)$row->course]) {
                 continue;
             }
             $separate = groups_get_activity_groupmode($cm) == SEPARATEGROUPS;

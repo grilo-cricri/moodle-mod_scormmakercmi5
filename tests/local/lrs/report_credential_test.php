@@ -253,15 +253,94 @@ final class report_credential_test extends \advanced_testcase {
     }
 
     /**
-     * A role assigned only in the module context keeps the activity in the scope.
+     * A role assigned only in the module context, without access to the course, no longer reads the activity (core's
+     * require_login would refuse it); enrolled in the course as well, it does.
      */
-    public function test_report_scope_keeps_module_level_grant(): void {
+    public function test_report_scope_module_level_grant_needs_course_access(): void {
         global $DB;
         $user = $this->getDataGenerator()->create_user();
         $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
         role_assign($roleid, $user->id, \context_module::instance($this->instance->cmid)->id);
         $token = $this->service_token_for($user);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements', [], $token)));
+        $this->getDataGenerator()->enrol_user($user->id, $this->course->id, 'student');
         $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements', [], $token)));
+    }
+
+    /**
+     * A suspended or ended enrolment stops the reading although the role assignment stays; restoring it brings it back.
+     */
+    public function test_report_scope_requires_active_enrolment(): void {
+        global $DB;
+        $ids = $DB->get_records_sql(
+            "SELECT ue.id FROM {user_enrolments} ue JOIN {enrol} e ON e.id = ue.enrolid
+              WHERE ue.userid = :userid AND e.courseid = :courseid",
+            ['userid' => $this->teacher->id, 'courseid' => $this->course->id]
+        );
+        $this->assertCount(1, $ids);
+        $ueid = (int)array_key_first($ids);
+        $launched = ['verb' => vocab::VERB_LAUNCHED];
+        $ida = $DB->get_field('scormmakercmi5_stmt', 'statementid', ['regid' => $this->rega->id] + $launched, MUST_EXIST);
+        $mine = [$this->rega->registration];
+
+        $DB->set_field('user_enrolments', 'status', ENROL_USER_SUSPENDED, ['id' => $ueid]);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements')));
+        $this->assertSame(404, $this->call('GET', 'statements', ['statementId' => $ida])->status);
+
+        $DB->set_field('user_enrolments', 'status', ENROL_USER_ACTIVE, ['id' => $ueid]);
+        $DB->set_field('user_enrolments', 'timeend', time() - 1, ['id' => $ueid]);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements')));
+        $this->assertSame(404, $this->call('GET', 'statements', ['statementId' => $ida])->status);
+
+        $DB->set_field('user_enrolments', 'timeend', 0, ['id' => $ueid]);
+        $this->assertSame($mine, $this->registrations($this->call('GET', 'statements')));
+        $this->assertSame(200, $this->call('GET', 'statements', ['statementId' => $ida])->status);
+    }
+
+    /**
+     * A hidden activity is read only by who may see hidden activities.
+     */
+    public function test_report_scope_requires_visible_activity(): void {
+        global $DB;
+        set_coursemodule_visible($this->instance->cmid, 0);
+        rebuild_course_cache((int)$this->course->id, true);
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        $coursectx = \context_course::instance($this->course->id);
+        // Make the test independent of the archetype default of moodle/course:viewhiddenactivities.
+        assign_capability('moodle/course:viewhiddenactivities', CAP_PROHIBIT, $roleid, $coursectx->id, true);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements')));
+        assign_capability('moodle/course:viewhiddenactivities', CAP_ALLOW, $roleid, $coursectx->id, true);
+        // The cm_info of the user is cached for the request: rebuild it, as a later request would.
+        rebuild_course_cache((int)$this->course->id, true);
+        $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements')));
+    }
+
+    /**
+     * A hidden course is read only by who may see hidden courses.
+     */
+    public function test_report_scope_requires_visible_course(): void {
+        global $DB;
+        $DB->set_field('course', 'visible', 0, ['id' => $this->course->id]);
+        rebuild_course_cache((int)$this->course->id, true);
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        $coursectx = \context_course::instance($this->course->id);
+        assign_capability('moodle/course:viewhiddencourses', CAP_PROHIBIT, $roleid, $coursectx->id, true);
+        $this->assertSame([], $this->registrations($this->call('GET', 'statements')));
+        assign_capability('moodle/course:viewhiddencourses', CAP_ALLOW, $roleid, $coursectx->id, true);
+        $this->assertSame([$this->rega->registration], $this->registrations($this->call('GET', 'statements')));
+    }
+
+    /**
+     * moodle/course:view without enrolment (manager at category level) still reads the activity.
+     */
+    public function test_report_scope_course_view_without_enrolment(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_user();
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'manager'], MUST_EXIST);
+        $category = \context_coursecat::instance((int)$this->course->category);
+        role_assign($roleid, $user->id, $category->id);
+        $token = $this->service_token_for($user);
+        $this->assertContains($this->rega->registration, $this->registrations($this->call('GET', 'statements', [], $token)));
     }
 
     /**
