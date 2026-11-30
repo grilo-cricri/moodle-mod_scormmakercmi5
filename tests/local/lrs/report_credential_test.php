@@ -303,7 +303,6 @@ final class report_credential_test extends \advanced_testcase {
     public function test_report_scope_requires_visible_activity(): void {
         global $DB;
         set_coursemodule_visible($this->instance->cmid, 0);
-        rebuild_course_cache((int)$this->course->id, true);
         $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
         $coursectx = \context_course::instance($this->course->id);
         // Make the test independent of the archetype default of moodle/course:viewhiddenactivities.

@@ -232,5 +232,11 @@ function xmldb_scormmakercmi5_upgrade(int $oldversion): bool {
         upgrade_mod_savepoint(true, 2026112600, 'scormmakercmi5');
     }
 
+    if ($oldversion < 2026113000) {
+        // Release 0.4.2 (reporting credential requires course access): no schema or configuration change; the new
+        // version makes the sites purge their caches.
+        upgrade_mod_savepoint(true, 2026113000, 'scormmakercmi5');
+    }
+
     return true;
 }

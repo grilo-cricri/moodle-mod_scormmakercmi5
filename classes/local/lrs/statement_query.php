@@ -292,9 +292,9 @@ final class statement_query {
     /**
      * What a user may read of each instance where they have mod/scormmakercmi5:viewreports in the module context.
      *
-     * The user must also still be able to enter the course (an active enrolment, moodle/course:view or guest access,
-     * as can_access_course() decides) and the activity must be visible to them (cm_info::uservisible), like
-     * access_check::user_can_launch() and core's external_api::validate_context(). A suspended or ended enrolment
+     * The user must also still be able to enter the course (an active enrolment or moodle/course:view, as
+     * can_access_course() decides; guest access never applies, the request has no session) and the activity must be
+     * visible to them (cm_info::uservisible), like access_check::user_can_launch() and core's external_api::validate_context(). A suspended or ended enrolment
      * therefore stops the reading without the token being revoked.
      *
      * Like the reports of the activity (basic_table::restrict_groups): in separate groups, without
@@ -329,6 +329,8 @@ final class statement_query {
                 $params += $inparams;
             }
         }
+        // Grouped by course: get_fast_modinfo() keeps only a few courses in its static cache.
+        $sql .= ' ORDER BY cm.course, cm.id';
         $scope = [];
         $courseaccess = [];
         $recordset = $DB->get_recordset_sql($sql, $params);
