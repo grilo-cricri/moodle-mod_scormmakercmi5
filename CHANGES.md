@@ -2,6 +2,15 @@
 
 Source and issue tracker: <https://github.com/grilo-cricri/moodle-mod_scormmakercmi5>.
 
+## 0.4.2 (2026113000)
+
+Fix for a second external review (MDL Shield). No schema change; no new setting, capability or privacy data.
+
+- Security: the read-only reporting credential (`wstoken`) of the LRS reads an activity only while its user can still
+  enter the course (active enrolment, or `moodle/course:view`) and see the activity, as Moodle requires of its own web
+  services; a teacher whose enrolment was suspended or ended kept reading until the token was revoked. A user whose
+  only role is assigned in the activity, without access to the course, no longer reads it either.
+
 ## 0.4.1 (2026112600)
 
 Fixes for the findings of an external review (MDL Shield). No schema change; no new setting, capability or privacy data.

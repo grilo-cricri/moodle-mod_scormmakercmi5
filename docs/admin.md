@@ -73,7 +73,8 @@ credential; it can read statements and never write.
 1. Site administration > Server > Web services > Overview: enable web services.
 2. Site administration > Server > Web services > External services: enable `mod_scormmakercmi5_lrs`.
 3. Authorised users of that service: add the user that will read (it must hold `mod/scormmakercmi5:viewreports` in
-   the activities to be read; the statements of an activity are returned only when it does).
+   the activities to be read; the statements of an activity are returned only when it does, and only while the user
+   can still enter the course and see the activity).
 4. Manage tokens: create a permanent token for that user and service. Optionally set a valid-until date and an IP
    restriction.
 5. The reader calls `GET <wwwroot>/mod/scormmakercmi5/lrs.php/statements` with
@@ -82,7 +83,9 @@ credential; it can read statements and never write.
 The credential works only on GET of `statements`. Revoke the token to stop access. Never put the token in a URL or log.
 It follows the group mode of each activity like the reports do: in separate groups, a user without
 `moodle/site:accessallgroups` reads only the statements of the learners of their own groups. It reads only the
-activities where its user has `viewreports`.
+activities where its user has `viewreports`, can still enter the course (an active enrolment, or
+`moodle/course:view`) and can see the activity. A suspended or expired enrolment stops the reading without the token
+being revoked.
 
 ### Troubleshooting
 

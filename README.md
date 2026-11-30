@@ -192,7 +192,7 @@ and the upgrade writes `1` where no value was stored), so review it there. What 
 | Name | Type | What it is |
 |---|---|---|
 | `mod_scormmakercmi5_get_session_state` | function, AJAX, read | Tells the player page whether the current user's cmi5 launch session is still open. Needs login and `mod/scormmakercmi5:view`. |
-| `mod_scormmakercmi5_lrs` | external service, no functions, disabled, restricted users | The read-only reporting credential of the LRS. Lets one authorised user read statements with `Authorization: Basic base64("wstoken:<token>")` on `GET lrs.php/statements`, as cmi5 4.2.0.0-2 requires of a conformance test suite. It never writes and exposes no function. It follows the group mode of each activity like the reports do: in separate groups, a user without `moodle/site:accessallgroups` reads only the statements of the learners of their own groups. |
+| `mod_scormmakercmi5_lrs` | external service, no functions, disabled, restricted users | The read-only reporting credential of the LRS. Lets one authorised user read statements with `Authorization: Basic base64("wstoken:<token>")` on `GET lrs.php/statements`, as cmi5 4.2.0.0-2 requires of a conformance test suite. It never writes and exposes no function. It reads an activity only while its user has `viewreports` there, can still enter the course (an active enrolment, or `moodle/course:view`) and can see the activity. It follows the group mode of each activity like the reports do: in separate groups, a user without `moodle/site:accessallgroups` reads only the statements of the learners of their own groups. |
 
 To enable the reporting credential, see [docs/admin.md](docs/admin.md).
 
