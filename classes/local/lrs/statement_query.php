@@ -294,8 +294,9 @@ final class statement_query {
      *
      * The user must also still be able to enter the course (an active enrolment or moodle/course:view, as
      * can_access_course() decides; guest access never applies, the request has no session) and the activity must be
-     * visible to them (cm_info::uservisible), like access_check::user_can_launch() and core's external_api::validate_context(). A suspended or ended enrolment
-     * therefore stops the reading without the token being revoked.
+     * visible to them (cm_info::uservisible), like access_check::user_can_launch() and core's
+     * external_api::validate_context(). A suspended or ended enrolment therefore stops the reading without the token
+     * being revoked.
      *
      * Like the reports of the activity (basic_table::restrict_groups): in separate groups, without
      * moodle/site:accessallgroups, only the learners who share a group with the user (the allowed groups of the
